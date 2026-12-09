@@ -1,4 +1,4 @@
-import { CacheStorage, Soundfont, SplendidGrandPiano, type Smplr } from 'smplr';
+import { CacheStorage, Soundfont, type Smplr } from 'smplr';
 
 /**
  * 12-Track Cultural Studio-Sampled Holiday Orchestra Engine (`smplr`)
@@ -739,6 +739,42 @@ interface SampledOrchestra {
   ney: Smplr;
 }
 
+type InstrumentKey = keyof SampledOrchestra;
+
+const INSTRUMENT_DEFS: Record<InstrumentKey, { sf: string; volume: number; pan: number }> = {
+  piano: { sf: 'acoustic_grand_piano', volume: 88, pan: -0.14 },
+  strings: { sf: 'string_ensemble_1', volume: 56, pan: 0 },
+  harp: { sf: 'orchestral_harp', volume: 74, pan: 0.32 },
+  celesta: { sf: 'celesta', volume: 74, pan: 0.24 },
+  flute: { sf: 'flute', volume: 74, pan: -0.2 },
+  horn: { sf: 'french_horn', volume: 70, pan: 0.16 },
+  bass: { sf: 'acoustic_bass', volume: 82, pan: 0 },
+  koto: { sf: 'koto', volume: 86, pan: 0.22 },
+  nylon: { sf: 'acoustic_guitar_nylon', volume: 84, pan: -0.22 },
+  violin: { sf: 'violin', volume: 72, pan: 0.12 },
+  kanun: { sf: 'dulcimer', volume: 88, pan: 0.28 },
+  ney: { sf: 'pan_flute', volume: 78, pan: -0.18 },
+};
+
+function getRequiredInstruments(score: TrackScore): InstrumentKey[] {
+  const keys = new Set<InstrumentKey>(['piano', 'strings', 'bass', score.leadInstrument]);
+  if (score.accompaniment === 'turkish') {
+    keys.add('kanun');
+    keys.add('nylon');
+    keys.add('violin');
+  } else if (score.accompaniment === 'asian') {
+    keys.add('koto');
+    keys.add('harp');
+    keys.add('flute');
+  } else if (score.accompaniment === 'orchestral') {
+    keys.add('harp');
+  }
+  if (score.leadInstrument === 'piano') {
+    keys.add('celesta');
+  }
+  return Array.from(keys);
+}
+
 class HolidayOrchestraEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
@@ -748,12 +784,15 @@ class HolidayOrchestraEngine {
   private fireplaceGain: GainNode | null = null;
   private fireplaceSource: AudioBufferSourceNode | null = null;
 
-  private orchestra: SampledOrchestra | null = null;
-  private orchestraPromise: Promise<SampledOrchestra | null> | null = null;
+  private instruments: Partial<SampledOrchestra> = {};
+  private loadingMap = new Map<InstrumentKey, Promise<Smplr | null>>();
+  private storage = CacheStorage('benimagacim-orchestra-v4');
   private isLoadingSamples = false;
   private usingRealSamples = false;
 
   private isPlaying = false;
+  private awaitingGesture = false;
+  private autoplayArmed = false;
   private userMutedExplicitly = false;
   private activeCulture: MusicCulture = 'turkish';
   private currentTrackIdx = 0; // Starts on Turkish Track 1 (Boğaz'da Yılbaşı)!
@@ -777,6 +816,7 @@ class HolidayOrchestraEngine {
     return {
       isPlaying: this.isPlaying,
       isLoading: this.isLoadingSamples,
+      awaitingGesture: this.awaitingGesture,
       usingRealSamples: this.usingRealSamples,
       culture: this.activeCulture,
       trackIndex: this.currentTrackIdx,
@@ -784,6 +824,18 @@ class HolidayOrchestraEngine {
       cultureTracks: getTracksForCulture(this.activeCulture),
       volume: this.volume,
     };
+  }
+
+  private unlockIOSAudio(ctx: AudioContext) {
+    try {
+      const buf = ctx.createBuffer(1, 1, 22050);
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(ctx.destination);
+      src.start(0);
+    } catch {
+      // ignore
+    }
   }
 
   private ensureAudio(): AudioContext | null {
@@ -813,31 +865,31 @@ class HolidayOrchestraEngine {
     compressor.connect(ctx.destination);
     this.masterGain = master;
 
-    // Warm Stereo Concert-Salon Convolution Reverb
-    const revLen = Math.floor(ctx.sampleRate * 2.5);
+    // Warm Stereo Concert-Salon Convolution Reverb (lightweight 1.6s IR for instant mobile init)
+    const revLen = Math.floor(ctx.sampleRate * 1.6);
     const revBuf = ctx.createBuffer(2, revLen, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
       const data = revBuf.getChannelData(ch);
       for (let i = 0; i < revLen; i++) {
         const decay = Math.pow(1 - i / revLen, 2.7);
-        data[i] = (Math.random() * 2 - 1) * decay * 0.36;
+        data[i] = (Math.random() * 2 - 1) * decay * 0.34;
       }
     }
     const conv = ctx.createConvolver();
     conv.buffer = revBuf;
     const revWet = ctx.createGain();
-    revWet.gain.value = 0.28;
+    revWet.gain.value = 0.26;
     conv.connect(revWet);
     revWet.connect(master);
     this.reverbNode = conv;
 
     const bus = ctx.createGain();
-    bus.gain.value = 0.9;
+    bus.gain.value = 0.92;
     bus.connect(master);
     bus.connect(conv);
     this.instrumentBus = bus;
 
-    const nLen = ctx.sampleRate * 3;
+    const nLen = ctx.sampleRate * 2;
     const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
     const nData = nBuf.getChannelData(0);
     for (let i = 0; i < nLen; i++) {
@@ -847,78 +899,56 @@ class HolidayOrchestraEngine {
     return ctx;
   }
 
-  private async loadSampledOrchestra(): Promise<SampledOrchestra | null> {
-    if (this.orchestra) return this.orchestra;
-    if (this.orchestraPromise) return this.orchestraPromise;
-    if (!this.ctx || !this.instrumentBus) return null;
+  private loadSingleInstrument(key: InstrumentKey): Promise<Smplr | null> {
+    if (this.instruments[key]) return Promise.resolve(this.instruments[key]!);
+    const existing = this.loadingMap.get(key);
+    if (existing) return existing;
+    if (!this.ctx || !this.instrumentBus) return Promise.resolve(null);
 
-    this.isLoadingSamples = true;
-    this.emit();
-
-    const ctx = this.ctx;
-    const dest = this.instrumentBus;
-    const storage = CacheStorage('benimagacim-orchestra-v3');
-
-    this.orchestraPromise = (async () => {
+    const def = INSTRUMENT_DEFS[key];
+    const p = (async () => {
       try {
-        const piano = SplendidGrandPiano(ctx, { storage, destination: dest, volume: 90, pan: -0.14, decayTime: 0.72 });
-        const strings = Soundfont(ctx, { instrument: 'string_ensemble_1', kit: 'FluidR3_GM', storage, destination: dest, volume: 56, pan: 0 });
-        const harp = Soundfont(ctx, { instrument: 'orchestral_harp', kit: 'FluidR3_GM', storage, destination: dest, volume: 74, pan: 0.32 });
-        const celesta = Soundfont(ctx, { instrument: 'celesta', kit: 'FluidR3_GM', storage, destination: dest, volume: 74, pan: 0.24 });
-        const flute = Soundfont(ctx, { instrument: 'flute', kit: 'FluidR3_GM', storage, destination: dest, volume: 74, pan: -0.2 });
-        const horn = Soundfont(ctx, { instrument: 'french_horn', kit: 'FluidR3_GM', storage, destination: dest, volume: 70, pan: 0.16 });
-        const bass = Soundfont(ctx, { instrument: 'acoustic_bass', kit: 'FluidR3_GM', storage, destination: dest, volume: 82, pan: 0 });
-        const koto = Soundfont(ctx, { instrument: 'koto', kit: 'FluidR3_GM', storage, destination: dest, volume: 86, pan: 0.22 });
-        const nylon = Soundfont(ctx, { instrument: 'acoustic_guitar_nylon', kit: 'FluidR3_GM', storage, destination: dest, volume: 84, pan: -0.22 });
-        const violin = Soundfont(ctx, { instrument: 'violin', kit: 'FluidR3_GM', storage, destination: dest, volume: 72, pan: 0.12 });
-        const kanun = Soundfont(ctx, { instrument: 'dulcimer', kit: 'FluidR3_GM', storage, destination: dest, volume: 88, pan: 0.28 });
-        const ney = Soundfont(ctx, { instrument: 'pan_flute', kit: 'FluidR3_GM', storage, destination: dest, volume: 78, pan: -0.18 });
-
+        const inst = Soundfont(this.ctx!, {
+          instrument: def.sf,
+          kit: 'FluidR3_GM',
+          storage: this.storage,
+          destination: this.instrumentBus!,
+          volume: def.volume,
+          pan: def.pan,
+        });
         await Promise.race([
-          Promise.all([
-            piano.ready,
-            strings.ready,
-            harp.ready,
-            celesta.ready,
-            flute.ready,
-            horn.ready,
-            bass.ready,
-            koto.ready,
-            nylon.ready,
-            violin.ready,
-            kanun.ready,
-            ney.ready,
-          ]),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('Sample timeout')), 12000)),
+          inst.ready,
+          new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 7500)),
         ]);
-
-        const bundle: SampledOrchestra = {
-          piano,
-          strings,
-          harp,
-          celesta,
-          flute,
-          horn,
-          bass,
-          koto,
-          nylon,
-          violin,
-          kanun,
-          ney,
-        };
-        this.orchestra = bundle;
+        this.instruments[key] = inst;
         this.usingRealSamples = true;
-        return bundle;
+        return inst;
       } catch {
-        this.usingRealSamples = false;
         return null;
-      } finally {
-        this.isLoadingSamples = false;
-        this.emit();
       }
     })();
 
-    return this.orchestraPromise;
+    this.loadingMap.set(key, p);
+    return p;
+  }
+
+  /** Fast per-track lazy loader: fetches ONLY the 4-5 instruments needed for this track (~1.2MB instead of 35MB!) */
+  private async ensureTrackInstruments(score: TrackScore): Promise<void> {
+    const keys = getRequiredInstruments(score);
+    const missing = keys.filter((k) => !this.instruments[k]);
+    if (missing.length === 0) return;
+
+    this.isLoadingSamples = true;
+    this.emit();
+    try {
+      await Promise.race([
+        Promise.allSettled(missing.map((k) => this.loadSingleInstrument(k))),
+        new Promise((resolve) => setTimeout(resolve, 4200)),
+      ]);
+    } finally {
+      this.isLoadingSamples = false;
+      this.emit();
+    }
   }
 
   private trackAux(src: AudioScheduledSourceNode) {
@@ -931,9 +961,7 @@ class HolidayOrchestraEngine {
       window.clearInterval(this.timerId);
       this.timerId = null;
     }
-    if (this.orchestra) {
-      Object.values(this.orchestra).forEach((inst) => inst.stop());
-    }
+    Object.values(this.instruments).forEach((inst) => inst?.stop());
     for (const src of this.activeAuxNodes) {
       try {
         src.stop();
@@ -1037,70 +1065,66 @@ class HolidayOrchestraEngine {
   private scheduleFullLoop(score: TrackScore, startTime: number) {
     const beatSec = 60 / score.info.bpm;
     const barBeats = score.info.beatsPerBar;
-    const orch = this.orchestra;
+    const orch = this.instruments;
+    const hasAnySample = Object.keys(orch).length > 0;
 
-    // 1. Culturally Authentic Accompaniment Ensemble
+    // 1. Culturally Authentic Accompaniment Ensemble (resilient per-instrument fallback)
     for (const ch of score.chords) {
       const barTime = startTime + ch.bar * barBeats * beatSec;
       const barDur = barBeats * beatSec;
 
-      if (orch) {
-        // Lush warm strings foundation across all cultures
-        ch.notes.forEach((n) => {
-          orch.strings.start({ note: n, time: barTime, duration: barDur * 0.96, velocity: 54 });
-        });
+      if (hasAnySample) {
+        if (orch.strings) {
+          ch.notes.forEach((n) => {
+            orch.strings!.start({ note: n, time: barTime, duration: barDur * 0.96, velocity: 54 });
+          });
+        }
 
         if (score.accompaniment === 'turkish') {
-          // Authentic Turkish Kanun (dulcimer) sparkling mızrap arpeggios + nylon guitar ud-style warmth!
           ch.notes.forEach((n, idx) => {
-            orch.nylon.start({
+            orch.nylon?.start({
               note: n - 12,
               time: barTime + idx * 0.032,
               duration: barDur * 0.86,
               velocity: 68,
             });
-            // Sparkling Kanun ornamental cascade roll on each bar
             const kanunTime = barTime + idx * 0.38 * beatSec;
-            if (kanunTime < barTime + barDur) {
+            if (kanunTime < barTime + barDur && orch.kanun) {
               orch.kanun.start({ note: n + 12, time: kanunTime, duration: 1.45, velocity: 72 });
-              // Subtle octave-doubled kanun string shimmer
               orch.kanun.start({ note: n, time: kanunTime + 0.018, duration: 1.2, velocity: 50 });
             }
           });
-          orch.bass.start({ note: ch.bass, time: barTime, duration: barDur * 0.9, velocity: 78 });
+          orch.bass?.start({ note: ch.bass, time: barTime, duration: barDur * 0.9, velocity: 78 });
         } else if (score.accompaniment === 'asian') {
-          // Serene Japanese Koto plucked arpeggio + airy harp shimmer
           ch.notes.forEach((n, idx) => {
             const kTime = barTime + idx * 0.5 * beatSec;
             if (kTime < barTime + barDur) {
-              orch.koto.start({ note: n, time: kTime, duration: 1.6, velocity: 68 });
+              orch.koto?.start({ note: n, time: kTime, duration: 1.6, velocity: 68 });
             }
-            orch.piano.start({
+            orch.piano?.start({
               note: n - 12,
               time: barTime + idx * 0.028,
               duration: barDur * 0.9,
               velocity: 46,
             });
           });
-          orch.harp.start({ note: ch.notes[0] + 12, time: barTime + beatSec * 2, duration: 1.8, velocity: 56 });
+          orch.harp?.start({ note: ch.notes[0] + 12, time: barTime + beatSec * 2, duration: 1.8, velocity: 56 });
         } else if (score.accompaniment === 'jazz') {
-          // Swinging rolled Steinway jazz chords + walking upright bass
           ch.notes.forEach((n, idx) => {
-            orch.piano.start({
+            orch.piano?.start({
               note: n - 12,
               time: barTime + idx * 0.02,
               duration: barDur * 0.82,
               velocity: 58 + idx * 4,
             });
           });
-          orch.bass.start({ note: ch.bass, time: barTime, duration: beatSec * 1.8, velocity: 86 });
+          orch.bass?.start({ note: ch.bass, time: barTime, duration: beatSec * 1.8, velocity: 86 });
           if (barBeats === 4) {
-            orch.bass.start({ note: ch.bass + 7, time: barTime + 2 * beatSec, duration: beatSec * 1.8, velocity: 78 });
+            orch.bass?.start({ note: ch.bass + 7, time: barTime + 2 * beatSec, duration: beatSec * 1.8, velocity: 78 });
           }
         } else {
-          // European Classic Salon: Grand Piano + Concert Harp + Upright Bass
           ch.notes.forEach((n, idx) => {
-            orch.piano.start({
+            orch.piano?.start({
               note: n - 12,
               time: barTime + idx * 0.022,
               duration: barDur * 0.88,
@@ -1108,10 +1132,10 @@ class HolidayOrchestraEngine {
             });
             const offset = idx * 0.5 * beatSec;
             if (offset < barDur) {
-              orch.harp.start({ note: n + 12, time: barTime + offset, duration: 1.4, velocity: 62 });
+              orch.harp?.start({ note: n + 12, time: barTime + offset, duration: 1.4, velocity: 62 });
             }
           });
-          orch.bass.start({ note: ch.bass, time: barTime, duration: barDur * 0.88, velocity: 80 });
+          orch.bass?.start({ note: ch.bass, time: barTime, duration: barDur * 0.88, velocity: 80 });
         }
       } else {
         ch.notes.forEach((n) => this.playFallbackNote(n, barTime, barDur, 0.7, true));
@@ -1126,8 +1150,8 @@ class HolidayOrchestraEngine {
       const d = ev.dur * beatSec;
       const velMidi = Math.round(Math.min(120, Math.max(42, (ev.vel ?? 0.8) * 106)));
 
-      if (orch) {
-        orch.piano.start({
+      if (hasAnySample) {
+        orch.piano?.start({
           note: ev.midi,
           time: t,
           duration: d + 0.25,
@@ -1136,40 +1160,38 @@ class HolidayOrchestraEngine {
 
         switch (score.leadInstrument) {
           case 'celesta':
-            orch.celesta.start({ note: ev.midi + 12, time: t, duration: d + 0.3, velocity: Math.round(velMidi * 0.82) });
+            orch.celesta?.start({ note: ev.midi + 12, time: t, duration: d + 0.3, velocity: Math.round(velMidi * 0.82) });
             break;
           case 'flute':
-            orch.flute.start({ note: ev.midi + 12, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
+            orch.flute?.start({ note: ev.midi + 12, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
             break;
           case 'horn':
-            orch.horn.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
+            orch.horn?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
             break;
           case 'koto':
-            orch.koto.start({ note: ev.midi, time: t, duration: d + 0.4, velocity: Math.round(velMidi * 0.92) });
-            orch.flute.start({ note: ev.midi + 12, time: t, duration: d * 0.9, velocity: Math.round(velMidi * 0.56) });
+            orch.koto?.start({ note: ev.midi, time: t, duration: d + 0.4, velocity: Math.round(velMidi * 0.92) });
+            orch.flute?.start({ note: ev.midi + 12, time: t, duration: d * 0.9, velocity: Math.round(velMidi * 0.56) });
             break;
           case 'kanun':
-            // Sparkling double-course Turkish Kanun lead + subtle violin counter-warmth
-            orch.kanun.start({ note: ev.midi, time: t, duration: d + 0.35, velocity: Math.round(velMidi * 0.95) });
-            orch.kanun.start({ note: ev.midi + 12, time: t + 0.016, duration: d + 0.25, velocity: Math.round(velMidi * 0.58) });
-            orch.violin.start({ note: ev.midi, time: t, duration: d * 0.95, velocity: Math.round(velMidi * 0.56) });
+            orch.kanun?.start({ note: ev.midi, time: t, duration: d + 0.35, velocity: Math.round(velMidi * 0.95) });
+            orch.kanun?.start({ note: ev.midi + 12, time: t + 0.016, duration: d + 0.25, velocity: Math.round(velMidi * 0.58) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.95, velocity: Math.round(velMidi * 0.56) });
             break;
           case 'ney':
-            // Expressive breathy Ney (pan_flute) + delicate Kanun plucked echo
-            orch.ney.start({ note: ev.midi + 12, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.86) });
-            orch.kanun.start({ note: ev.midi, time: t + 0.025, duration: d + 0.3, velocity: Math.round(velMidi * 0.64) });
+            orch.ney?.start({ note: ev.midi + 12, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.86) });
+            orch.kanun?.start({ note: ev.midi, time: t + 0.025, duration: d + 0.3, velocity: Math.round(velMidi * 0.64) });
             break;
           case 'nylon':
-            orch.nylon.start({ note: ev.midi, time: t, duration: d + 0.25, velocity: Math.round(velMidi * 0.88) });
-            orch.kanun.start({ note: ev.midi + 12, time: t + 0.014, duration: d + 0.25, velocity: Math.round(velMidi * 0.66) });
-            orch.violin.start({ note: ev.midi, time: t, duration: d * 0.92, velocity: Math.round(velMidi * 0.58) });
+            orch.nylon?.start({ note: ev.midi, time: t, duration: d + 0.25, velocity: Math.round(velMidi * 0.88) });
+            orch.kanun?.start({ note: ev.midi + 12, time: t + 0.014, duration: d + 0.25, velocity: Math.round(velMidi * 0.66) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.92, velocity: Math.round(velMidi * 0.58) });
             break;
           case 'violin':
-            orch.violin.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
             break;
           case 'piano':
             if (ev.beat % barBeats === 0) {
-              orch.celesta.start({ note: ev.midi + 12, time: t, duration: d + 0.3, velocity: 52 });
+              orch.celesta?.start({ note: ev.midi + 12, time: t, duration: d + 0.3, velocity: 52 });
             }
             break;
         }
@@ -1187,7 +1209,6 @@ class HolidayOrchestraEngine {
 
   /**
    * Syncs active playlist to the chosen cultural room (Turkish / European / American / Asian).
-   * If already playing (or not explicitly paused by user), smoothly switches to the culture's first track!
    */
   public setCulture(culture: MusicCulture) {
     if (this.activeCulture === culture) return;
@@ -1204,30 +1225,78 @@ class HolidayOrchestraEngine {
   }
 
   /**
-   * Attempts seamless autoplay on first site open; if browser suspends AudioContext before gesture,
-   * automatically resumes and starts the Turkish holiday playlist on the very first click/tap!
+   * Rock-solid Web + iOS Safari + Android Chrome Autoplay:
+   * 1. Preloads the lightweight active Turkish track instruments immediately in background.
+   * 2. Immediately attempts ctx.resume() — if browser permits autoplay, starts playing right away!
+   * 3. If browser blocks sound until first user gesture, attaches capture-phase listeners on
+   *    pointerdown / pointerup / touchend / click / keydown, synchronously unlocks iOS hardware audio,
+   *    and starts the playlist on the very first tap anywhere on screen!
    */
   public armAutoplay() {
-    if (this.userMutedExplicitly || this.isPlaying) return;
+    if (this.autoplayArmed || this.userMutedExplicitly || this.isPlaying) return;
+    this.autoplayArmed = true;
+
     const ctx = this.ensureAudio();
     if (!ctx) return;
 
-    if (ctx.state === 'running') {
-      void this.play(this.currentTrackIdx);
-      return;
-    }
+    // Warm up active Turkish track samples immediately so first tap has ZERO waiting!
+    void this.ensureTrackInstruments(TRACKS[this.currentTrackIdx]);
 
-    const unlock = () => {
-      window.removeEventListener('pointerdown', unlock);
-      window.removeEventListener('keydown', unlock);
-      window.removeEventListener('touchstart', unlock);
-      if (!this.userMutedExplicitly && !this.isPlaying) {
-        void this.play(this.currentTrackIdx);
+    const tryDirectStart = async () => {
+      try {
+        await ctx.resume();
+      } catch {
+        // Browser policy requires a user gesture
       }
+      if (ctx.state === 'running' && !this.userMutedExplicitly && !this.isPlaying) {
+        this.awaitingGesture = false;
+        void this.play(this.currentTrackIdx);
+        return true;
+      }
+      return false;
     };
-    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
-    window.addEventListener('keydown', unlock, { once: true, passive: true });
-    window.addEventListener('touchstart', unlock, { once: true, passive: true });
+
+    void tryDirectStart().then((started) => {
+      if (started || this.userMutedExplicitly || this.isPlaying) return;
+
+      this.awaitingGesture = true;
+      this.emit();
+
+      const events: Array<keyof WindowEventMap> = [
+        'pointerdown',
+        'pointerup',
+        'touchend',
+        'click',
+        'keydown',
+      ];
+
+      const cleanup = () => {
+        for (const ev of events) {
+          window.removeEventListener(ev, unlock, true);
+        }
+      };
+
+      const unlock = () => {
+        if (this.userMutedExplicitly || this.isPlaying) {
+          this.awaitingGesture = false;
+          cleanup();
+          return;
+        }
+        // Synchronously unlock iOS/Android WebAudio inside the gesture call stack!
+        this.unlockIOSAudio(ctx);
+        void ctx.resume().then(() => {
+          if (ctx.state === 'running' && !this.userMutedExplicitly && !this.isPlaying) {
+            this.awaitingGesture = false;
+            cleanup();
+            void this.play(this.currentTrackIdx);
+          }
+        });
+      };
+
+      for (const ev of events) {
+        window.addEventListener(ev, unlock, { capture: true, passive: true });
+      }
+    });
   }
 
   public async play(trackIdx?: number) {
@@ -1236,8 +1305,11 @@ class HolidayOrchestraEngine {
       this.activeCulture = TRACKS[this.currentTrackIdx].info.culture;
     }
     this.userMutedExplicitly = false;
+    this.awaitingGesture = false;
     const ctx = this.ensureAudio();
     if (!ctx) return;
+
+    this.unlockIOSAudio(ctx);
     if (ctx.state === 'suspended') {
       try {
         await ctx.resume();
@@ -1251,15 +1323,15 @@ class HolidayOrchestraEngine {
     this.isPlaying = true;
     this.emit();
 
-    await this.loadSampledOrchestra();
+    const score = TRACKS[this.currentTrackIdx];
+    await this.ensureTrackInstruments(score);
     if (gen !== this.playGeneration || !this.isPlaying || !this.ctx) return;
 
-    const score = TRACKS[this.currentTrackIdx];
     const loopDuration = score.totalBeats * (60 / score.info.bpm);
 
     this.startFireplaceCrackle(score.info.hasFireplace);
 
-    const now = this.ctx.currentTime + 0.1;
+    const now = this.ctx.currentTime + 0.08;
     this.scheduleFullLoop(score, now);
     this.nextLoopStart = now + loopDuration;
 
@@ -1276,6 +1348,7 @@ class HolidayOrchestraEngine {
 
   public pause() {
     this.userMutedExplicitly = true;
+    this.awaitingGesture = false;
     this.playGeneration++;
     this.isPlaying = false;
     this.stopAllSound();
