@@ -708,15 +708,15 @@ export function App() {
       </div>
 
       {/* TOP BENIMAGACIM BAR */}
-      <header className="safe-top pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-1.5 px-3 pb-2 sm:gap-2 sm:px-5">
-        <div className="pointer-events-auto flex items-center gap-2">
+      <header className="safe-top pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-1 px-2 pb-2 sm:gap-2 sm:px-5">
+        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => {
               setPreviewScene(null);
               navigate('/');
             }}
-            className="pine-pill flex items-center rounded-full py-1.5 pl-2 pr-3 transition hover:border-[#e6c576] sm:pl-2.5 sm:pr-4"
+            className="pine-pill flex shrink-0 items-center rounded-full py-1.5 pl-2 pr-2.5 transition hover:border-[#e6c576] sm:pl-2.5 sm:pr-4"
           >
             <BenimAgacimLogo />
           </button>
@@ -789,8 +789,23 @@ export function App() {
 
           <MusicPlayer lang={lang} />
 
-          {/* Crisp SVG Flag Segmented Language Switcher */}
-          <div className="pine-pill flex items-center gap-0.5 rounded-full p-1 text-[11px] font-bold">
+          {/* Compact Single-Tap Flag Switcher on Mobile (<640px) to guarantee ZERO overflow on 375px screens */}
+          <button
+            type="button"
+            onClick={() => switchLang(lang === 'tr' ? 'en' : 'tr')}
+            className="pine-pill flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition hover:border-[#e6c576] sm:hidden"
+            title={lang === 'tr' ? 'Switch to English' : 'Türkçeye Geç'}
+            aria-label={lang === 'tr' ? 'Switch to English' : 'Türkçeye Geç'}
+          >
+            {lang === 'tr' ? (
+              <FlagTR className="h-3.5 w-5 rounded-[2px] shadow-xs" />
+            ) : (
+              <FlagEN className="h-3.5 w-5 rounded-[2px] shadow-xs" />
+            )}
+          </button>
+
+          {/* Crisp SVG Flag Segmented Language Switcher on Desktop/Tablet */}
+          <div className="pine-pill hidden items-center gap-0.5 rounded-full p-1 text-[11px] font-bold sm:flex">
             <button
               type="button"
               onClick={() => switchLang('tr')}
@@ -802,7 +817,7 @@ export function App() {
               title="Türkçe"
             >
               <FlagTR className="h-3.5 w-5 shrink-0 rounded-[2px] shadow-xs" />
-              <span className="hidden sm:inline">TR</span>
+              <span>TR</span>
             </button>
             <button
               type="button"
@@ -815,7 +830,7 @@ export function App() {
               title="English"
             >
               <FlagEN className="h-3.5 w-5 shrink-0 rounded-[2px] shadow-xs" />
-              <span className="hidden sm:inline">EN</span>
+              <span>EN</span>
             </button>
           </div>
 
@@ -1049,22 +1064,51 @@ export function App() {
       {/* TREE VIEW HUD */}
       {slug && !loadingTree && tree && !placementCategory && (
         <>
-          {/* Greeting Ribbon */}
-          {tree.greeting && (
-            <div className="pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center px-4">
+          {/* Greeting Ribbon + Mobile Stacked 4-Home Switcher (zero overlap on 390px!) */}
+          <div className="pointer-events-none fixed inset-x-0 top-14 z-20 flex flex-col items-center gap-2 px-3 sm:top-16 sm:px-4">
+            {tree.greeting && (
               <div className="pointer-events-auto hearth-panel max-w-lg rounded-2xl px-4 py-2 text-center">
-                <div className="font-display text-base font-semibold text-[#faf4e8] md:hidden">
+                <div className="font-display text-sm font-semibold text-[#faf4e8] md:hidden">
                   {tree.title}
                 </div>
-                <p className="font-display text-sm italic text-[#f3e6cf]">{tree.greeting}</p>
+                <p className="font-display text-xs italic text-[#f3e6cf] sm:text-sm">
+                  {tree.greeting}
+                </p>
               </div>
-            </div>
-          )}
+            )}
 
-          {/* Quick 4-Home Scene Preview Switcher on Demo Tree (Desktop Left + Mobile Horizontal Strip) */}
+            {/* Mobile 2x2 Compact 4-Home Grid below greeting card (zero clipping, zero overlap!) */}
+            {tree.slug === 'demo' && (
+              <div className="pointer-events-auto grid w-full max-w-sm grid-cols-2 gap-1.5 sm:hidden">
+                {BACKDROP_OPTIONS.map((opt) => {
+                  const active = activeBackdrop === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setPreviewScene(opt.id)}
+                      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold backdrop-blur-md transition ${
+                        active
+                          ? 'border-[#e5c476] bg-[#163427]/95 text-[#faf4e8] shadow-md'
+                          : 'border-[#c8a252]/30 bg-[#181310]/72 text-[#e6dac6]/85'
+                      }`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-white/25"
+                        style={{ background: opt.swatch }}
+                      />
+                      <span className="truncate">{lang === 'tr' ? opt.tr : opt.en}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Left Quick 4-Home Scene Preview Switcher on Demo Tree */}
           {tree.slug === 'demo' && (
-            <div className="pointer-events-none fixed inset-x-0 top-16 z-20 flex justify-center px-3 sm:inset-x-auto sm:left-4 sm:top-20 sm:justify-start sm:px-0">
-              <div className="no-scrollbar pointer-events-auto flex max-w-full gap-1.5 overflow-x-auto pb-1 sm:flex-col">
+            <div className="pointer-events-none fixed left-4 top-20 z-20 hidden sm:block">
+              <div className="pointer-events-auto flex flex-col gap-1.5">
                 {BACKDROP_OPTIONS.map((opt) => {
                   const active = activeBackdrop === opt.id;
                   return (
