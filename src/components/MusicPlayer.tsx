@@ -35,12 +35,22 @@ export function MusicPlayer({ lang }: MusicPlayerProps) {
 
   return (
     <div className="relative">
-      <div className="pine-pill flex items-center gap-1.5 rounded-full py-1 pl-1.5 pr-2 text-xs sm:py-1.5 sm:pl-2 sm:pr-2.5">
+      <div className="pine-pill flex items-center gap-1 rounded-full py-1 pl-1 pr-1.5 text-xs sm:gap-1.5 sm:py-1.5 sm:pl-2 sm:pr-2.5">
         <button
           type="button"
           onClick={() => holidayOrchestra.toggle()}
-          className="flex h-7 w-7 items-center justify-center rounded-full bg-[#e4c170] text-[#1c130b] transition hover:brightness-105"
-          title={state.isPlaying ? 'Duraklat / Pause' : 'Oynat / Play'}
+          className={`flex h-7 w-7 items-center justify-center rounded-full bg-[#e4c170] text-[#1c130b] transition hover:brightness-105 ${
+            state.awaitingGesture && !state.isPlaying ? 'animate-pulse ring-2 ring-[#f3d485]/70' : ''
+          }`}
+          title={
+            state.isPlaying
+              ? lang === 'tr'
+                ? 'Duraklat'
+                : 'Pause'
+              : lang === 'tr'
+                ? 'Müziği Başlat'
+                : 'Play Music'
+          }
         >
           {state.isLoading ? (
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -54,7 +64,7 @@ export function MusicPlayer({ lang }: MusicPlayerProps) {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="flex max-w-[92px] items-center gap-1.5 px-1 text-left sm:max-w-[190px]"
+          className="flex max-w-[66px] items-center gap-1 px-0.5 text-left sm:max-w-[180px] sm:gap-1.5 sm:px-1"
         >
           {state.isPlaying && !state.isLoading ? (
             <span className="flex h-3 items-end gap-[2px]">
@@ -66,10 +76,18 @@ export function MusicPlayer({ lang }: MusicPlayerProps) {
             <Music className="h-3.5 w-3.5 shrink-0 text-[#e4c170]" />
           )}
           <span className="truncate font-medium text-[#faf4e8]">
-            {state.isLoading ? (lang === 'tr' ? 'Orkestra...' : 'Loading...') : title}
+            {state.isLoading
+              ? lang === 'tr'
+                ? 'Yükleniyor'
+                : 'Loading'
+              : state.awaitingGesture && !state.isPlaying
+                ? lang === 'tr'
+                  ? 'Ses Aç'
+                  : 'Tap Music'
+                : title}
           </span>
           <ChevronDown
-            className={`h-3.5 w-3.5 shrink-0 text-[#e4c170]/80 transition ${expanded ? 'rotate-180' : ''}`}
+            className={`h-3 w-3 shrink-0 text-[#e4c170]/80 transition sm:h-3.5 sm:w-3.5 ${expanded ? 'rotate-180' : ''}`}
           />
         </button>
 
