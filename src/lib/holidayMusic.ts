@@ -826,7 +826,30 @@ class HolidayOrchestraEngine {
     };
   }
 
+  private htmlAudioUnlocked = false;
+
   private unlockIOSAudio(ctx: AudioContext) {
+    // 1. Unlock iOS Safari hardware audio channel (even when ringer mute switch is on!) via silent HTML5 <audio>
+    if (!this.htmlAudioUnlocked && typeof Audio !== 'undefined') {
+      try {
+        const a = new Audio(
+          'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA',
+        );
+        a.setAttribute('playsinline', 'true');
+        a.volume = 0.01;
+        const p = a.play();
+        if (p && typeof p.then === 'function') {
+          p.then(() => {
+            this.htmlAudioUnlocked = true;
+          }).catch(() => {
+            // retry on next gesture
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }
+    // 2. Unlock WebAudio AudioContext graph synchronously inside gesture
     try {
       const buf = ctx.createBuffer(1, 1, 22050);
       const src = ctx.createBufferSource();
@@ -986,24 +1009,36 @@ class HolidayOrchestraEngine {
     const out = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(isPad ? 1100 : Math.min(4200, freq * 6), time);
+    filter.frequency.setValueAtTime(isPad ? 980 : Math.min(4800, freq * 6.5), time);
     filter.frequency.exponentialRampToValueAtTime(Math.max(420, freq * 1.6), time + dur + 0.4);
 
-    const osc = ctx.createOscillator();
-    osc.type = isPad ? 'sawtooth' : 'triangle';
-    osc.frequency.setValueAtTime(freq, time);
+    // Rich dual-oscillator warm plucked/bowed tone so even the very first 2 seconds sound lush!
+    const osc1 = ctx.createOscillator();
+    osc1.type = isPad ? 'sawtooth' : 'triangle';
+    osc1.frequency.setValueAtTime(freq, time);
 
-    const amp = (isPad ? 0.042 : 0.1) * vel;
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'sine';
+    osc2.frequency.setValueAtTime(isPad ? freq * 1.003 : freq * 2.0, time);
+    const osc2Gain = ctx.createGain();
+    osc2Gain.gain.value = isPad ? 0.45 : 0.24;
+
+    const amp = (isPad ? 0.048 : 0.13) * vel;
     out.gain.setValueAtTime(0.0001, time);
-    out.gain.linearRampToValueAtTime(amp, time + (isPad ? 0.35 : 0.015));
-    out.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.45);
+    out.gain.linearRampToValueAtTime(amp, time + (isPad ? 0.32 : 0.012));
+    out.gain.exponentialRampToValueAtTime(0.0001, time + dur + 0.42);
 
-    osc.connect(filter);
+    osc1.connect(filter);
+    osc2.connect(osc2Gain);
+    osc2Gain.connect(filter);
     filter.connect(out);
     out.connect(this.instrumentBus!);
-    osc.start(time);
-    osc.stop(time + dur + 0.5);
-    this.trackAux(osc);
+    osc1.start(time);
+    osc2.start(time);
+    osc1.stop(time + dur + 0.46);
+    osc2.stop(time + dur + 0.46);
+    this.trackAux(osc1);
+    this.trackAux(osc2);
   }
 
   private playSleighBell(time: number, accent: boolean) {
@@ -1239,9 +1274,6 @@ class HolidayOrchestraEngine {
     const ctx = this.ensureAudio();
     if (!ctx) return;
 
-    // Warm up active Turkish track samples immediately so first tap has ZERO waiting!
-    void this.ensureTrackInstruments(TRACKS[this.currentTrackIdx]);
-
     const tryDirectStart = async () => {
       try {
         await ctx.resume();
@@ -1263,9 +1295,10 @@ class HolidayOrchestraEngine {
       this.emit();
 
       const events: Array<keyof WindowEventMap> = [
+        'touchstart',
+        'touchend',
         'pointerdown',
         'pointerup',
-        'touchend',
         'click',
         'keydown',
       ];
@@ -1282,7 +1315,7 @@ class HolidayOrchestraEngine {
           cleanup();
           return;
         }
-        // Synchronously unlock iOS/Android WebAudio inside the gesture call stack!
+        // Synchronously unlock iOS/Android hardware audio + WebAudio inside the exact user gesture!
         this.unlockIOSAudio(ctx);
         void ctx.resume().then(() => {
           if (ctx.state === 'running' && !this.userMutedExplicitly && !this.isPlaying) {
@@ -1317,6 +1350,12 @@ class HolidayOrchestraEngine {
         // ignore
       }
     }
+    // If browser STILL refused to resume (not a user gesture), keep awaitingGesture true
+    if (ctx.state !== 'running') {
+      this.awaitingGesture = true;
+      this.emit();
+      return;
+    }
 
     const gen = ++this.playGeneration;
     this.stopAllSound();
@@ -1324,14 +1363,46 @@ class HolidayOrchestraEngine {
     this.emit();
 
     const score = TRACKS[this.currentTrackIdx];
-    await this.ensureTrackInstruments(score);
-    if (gen !== this.playGeneration || !this.isPlaying || !this.ctx) return;
+    const reqKeys = getRequiredInstruments(score);
+    const hasCoreSamples = reqKeys.some((k) => Boolean(this.instruments[k]));
+
+    // Start playing IMMEDIATELY (0.05s) with zero silence!
+    // If real studio Soundfont samples aren't cached yet, play lush warm synth for the opening bars
+    // while fetching the real FluidR3 studio instruments in parallel — then upgrade seamlessly on the next loop!
+    if (!hasCoreSamples) {
+      void this.ensureTrackInstruments(score).then(() => {
+        // Once studio Kanun/Violin/Guitar samples finish loading (~1-2s), immediately crossfade into real studio sound!
+        if (
+          gen === this.playGeneration &&
+          this.isPlaying &&
+          this.ctx &&
+          reqKeys.some((k) => Boolean(this.instruments[k]))
+        ) {
+          this.stopAllSound();
+          this.startFireplaceCrackle(score.info.hasFireplace);
+          const loopDur = score.totalBeats * (60 / score.info.bpm);
+          const t0 = this.ctx.currentTime + 0.08;
+          this.scheduleFullLoop(score, t0);
+          this.nextLoopStart = t0 + loopDur;
+          this.timerId = window.setInterval(() => {
+            if (!this.ctx || !this.isPlaying) return;
+            if (this.ctx.currentTime + 1.35 >= this.nextLoopStart) {
+              this.scheduleFullLoop(score, this.nextLoopStart);
+              this.nextLoopStart += loopDur;
+            }
+          }, 350);
+          this.emit();
+        }
+      });
+    } else {
+      // Top up any remaining culture instruments silently in background
+      void this.ensureTrackInstruments(score);
+    }
 
     const loopDuration = score.totalBeats * (60 / score.info.bpm);
-
     this.startFireplaceCrackle(score.info.hasFireplace);
 
-    const now = this.ctx.currentTime + 0.08;
+    const now = ctx.currentTime + 0.06;
     this.scheduleFullLoop(score, now);
     this.nextLoopStart = now + loopDuration;
 
