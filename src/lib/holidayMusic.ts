@@ -40,8 +40,19 @@ interface ChordBar {
 interface TrackScore {
   info: HolidayTrackInfo;
   totalBeats: number;
-  leadInstrument: 'piano' | 'flute' | 'celesta' | 'horn' | 'koto' | 'nylon' | 'violin' | 'kanun' | 'ney';
+  leadInstrument:
+    | 'piano'
+    | 'flute'
+    | 'celesta'
+    | 'horn'
+    | 'koto'
+    | 'nylon'
+    | 'violin'
+    | 'kanun'
+    | 'ney'
+    | 'clarinet';
   accompaniment: 'orchestral' | 'turkish' | 'jazz' | 'asian';
+  turkishUsul?: 'duyek' | 'sofyan' | 'longa';
   melody: NoteEvent[];
   chords: ChordBar[];
 }
@@ -51,169 +62,210 @@ function midiToFreq(midi: number): number {
 }
 
 const TRACKS: TrackScore[] = [
-  // ================= TURKISH (3 Authentic Turkish Winter & New Year Pieces with Kanun & Ney!) =================
+  // ================= TURKISH (3 Authentic Istanbul Fasıl & Makam Holiday Pieces: Clarinet, Violin, Ud, Cello & Darbuka/Bendir!) =================
   {
     info: {
       id: 'tr-bosphorus-nihavend',
       culture: 'turkish',
-      titleTr: 'Boğaz’da Yılbaşı (Kanun & Nihavend Vals)',
-      titleEn: 'New Year on the Bosphorus (Kanun & Nihavend Waltz)',
-      subtitleTr: 'Kanun, Keman, Klasik Gitar, Piyano & Şömine',
-      subtitleEn: 'Turkish Kanun, Violin, Nylon Guitar, Piano & Hearth',
-      bpm: 88,
-      beatsPerBar: 3,
+      titleTr: 'Boğaz’da Yılbaşı Faslı (Nihavend • Düyek)',
+      titleEn: 'Bosphorus New Year Fasıl (Nihavend • Düyek)',
+      subtitleTr: 'Klarnet, Keman, Ud, Çello & Bendir/Darbuka',
+      subtitleEn: 'Turkish Clarinet, Violin, Ud, Cello & Bendir',
+      bpm: 94,
+      beatsPerBar: 4,
       hasSleighBells: false,
       hasFireplace: true,
     },
-    totalBeats: 24,
-    leadInstrument: 'kanun',
+    totalBeats: 32,
+    leadInstrument: 'clarinet',
     accompaniment: 'turkish',
-    // C Harmonic Minor (Nihavend makam: C D Eb F G Ab B C)
+    turkishUsul: 'duyek',
     melody: [
-      { beat: 0, midi: 67, dur: 1.5, vel: 0.8 },
-      { beat: 1.5, midi: 68, dur: 0.5, vel: 0.74 },
-      { beat: 2, midi: 67, dur: 1, vel: 0.78 },
-      { beat: 3, midi: 65, dur: 1.5, vel: 0.82 },
-      { beat: 4.5, midi: 63, dur: 0.5, vel: 0.75 },
-      { beat: 5, midi: 62, dur: 1, vel: 0.76 },
-      { beat: 6, midi: 63, dur: 2, vel: 0.84 },
-      { beat: 8, midi: 67, dur: 1, vel: 0.8 },
-      { beat: 9, midi: 71, dur: 2, vel: 0.88 },
-      { beat: 11, midi: 72, dur: 1, vel: 0.86 },
-      { beat: 12, midi: 74, dur: 1.5, vel: 0.9 },
-      { beat: 13.5, midi: 72, dur: 0.5, vel: 0.82 },
-      { beat: 14, midi: 71, dur: 1, vel: 0.84 },
-      { beat: 15, midi: 68, dur: 1.5, vel: 0.82 },
-      { beat: 16.5, midi: 67, dur: 0.5, vel: 0.78 },
-      { beat: 17, midi: 65, dur: 1, vel: 0.78 },
-      { beat: 18, midi: 67, dur: 1.5, vel: 0.84 },
-      { beat: 19.5, midi: 65, dur: 0.5, vel: 0.76 },
-      { beat: 20, midi: 63, dur: 1, vel: 0.78 },
-      { beat: 21, midi: 62, dur: 1, vel: 0.76 },
-      { beat: 22, midi: 60, dur: 2, vel: 0.82 },
+      { beat: 0, midi: 67, dur: 1.0, vel: 0.84 },
+      { beat: 1, midi: 68, dur: 0.5, vel: 0.78 },
+      { beat: 1.5, midi: 71, dur: 0.5, vel: 0.86 },
+      { beat: 2, midi: 72, dur: 1.5, vel: 0.9 },
+      { beat: 3.5, midi: 71, dur: 0.5, vel: 0.8 },
+      { beat: 4, midi: 68, dur: 1.0, vel: 0.84 },
+      { beat: 5, midi: 67, dur: 1.0, vel: 0.82 },
+      { beat: 6, midi: 65, dur: 1.0, vel: 0.8 },
+      { beat: 7, midi: 63, dur: 1.0, vel: 0.78 },
+      { beat: 8, midi: 62, dur: 1.0, vel: 0.8 },
+      { beat: 9, midi: 63, dur: 0.5, vel: 0.78 },
+      { beat: 9.5, midi: 65, dur: 0.5, vel: 0.8 },
+      { beat: 10, midi: 67, dur: 1.5, vel: 0.86 },
+      { beat: 11.5, midi: 65, dur: 0.5, vel: 0.78 },
+      { beat: 12, midi: 63, dur: 1.0, vel: 0.82 },
+      { beat: 13, midi: 62, dur: 1.0, vel: 0.8 },
+      { beat: 14, midi: 60, dur: 2.0, vel: 0.84 },
+      { beat: 16, midi: 67, dur: 0.5, vel: 0.82 },
+      { beat: 16.5, midi: 71, dur: 0.5, vel: 0.86 },
+      { beat: 17, midi: 72, dur: 1.0, vel: 0.9 },
+      { beat: 18, midi: 74, dur: 1.0, vel: 0.92 },
+      { beat: 19, midi: 75, dur: 1.0, vel: 0.94 },
+      { beat: 20, midi: 74, dur: 0.5, vel: 0.88 },
+      { beat: 20.5, midi: 72, dur: 0.5, vel: 0.84 },
+      { beat: 21, midi: 71, dur: 1.0, vel: 0.86 },
+      { beat: 22, midi: 68, dur: 1.0, vel: 0.84 },
+      { beat: 23, midi: 67, dur: 1.0, vel: 0.82 },
+      { beat: 24, midi: 65, dur: 1.0, vel: 0.82 },
+      { beat: 25, midi: 68, dur: 1.0, vel: 0.86 },
+      { beat: 26, midi: 67, dur: 1.0, vel: 0.84 },
+      { beat: 27, midi: 65, dur: 0.5, vel: 0.8 },
+      { beat: 27.5, midi: 63, dur: 0.5, vel: 0.78 },
+      { beat: 28, midi: 62, dur: 1.0, vel: 0.82 },
+      { beat: 29, midi: 59, dur: 0.5, vel: 0.78 },
+      { beat: 29.5, midi: 62, dur: 0.5, vel: 0.8 },
+      { beat: 30, midi: 60, dur: 2.0, vel: 0.88 },
     ],
     chords: [
-      { bar: 0, notes: [60, 63, 67], bass: 48 }, // Cm
-      { bar: 1, notes: [60, 65, 68], bass: 41 }, // Fm
-      { bar: 2, notes: [60, 63, 67], bass: 48 }, // Cm
-      { bar: 3, notes: [59, 62, 67], bass: 43 }, // G7
-      { bar: 4, notes: [60, 63, 67], bass: 48 }, // Cm
-      { bar: 5, notes: [56, 60, 63], bass: 44 }, // Ab
-      { bar: 6, notes: [59, 62, 65, 67], bass: 43 }, // G7
-      { bar: 7, notes: [60, 63, 67], bass: 48 }, // Cm
+      { bar: 0, notes: [48, 55, 60], bass: 48 },
+      { bar: 1, notes: [53, 56, 60], bass: 41 },
+      { bar: 2, notes: [48, 51, 55], bass: 48 },
+      { bar: 3, notes: [47, 50, 55], bass: 43 },
+      { bar: 4, notes: [48, 55, 60], bass: 48 },
+      { bar: 5, notes: [50, 56, 59], bass: 43 },
+      { bar: 6, notes: [53, 56, 60], bass: 41 },
+      { bar: 7, notes: [48, 55, 60], bass: 48 },
     ],
   },
   {
     info: {
       id: 'tr-istanbul-hicaz',
       culture: 'turkish',
-      titleTr: 'İstanbul’da Kar Yağışı (Hicaz Ney & Kanun)',
-      titleEn: 'Istanbul Snowfall (Hicaz Ney & Kanun)',
-      subtitleTr: 'Ney, Kanun, Klasik Gitar, Yaylılar & Şömine',
-      subtitleEn: 'Ney Flute, Kanun Zither, Nylon Guitar & Strings',
-      bpm: 80,
+      titleTr: 'İstanbul’da Kar Akşamı (Hicaz • Sofyan)',
+      titleEn: 'Istanbul Snow Evening (Hicaz • Sofyan)',
+      subtitleTr: 'Türk Kemanı, Ud, Ney, Çello & Bendir',
+      subtitleEn: 'Turkish Violin, Ud, Ney, Cello & Bendir',
+      bpm: 84,
       beatsPerBar: 4,
       hasSleighBells: false,
       hasFireplace: true,
     },
     totalBeats: 32,
-    leadInstrument: 'ney',
+    leadInstrument: 'violin',
     accompaniment: 'turkish',
-    // D Hijaz (D Eb F# G A Bb C D)
+    turkishUsul: 'sofyan',
     melody: [
-      { beat: 0, midi: 69, dur: 1.5, vel: 0.78 },
-      { beat: 1.5, midi: 70, dur: 0.5, vel: 0.72 },
-      { beat: 2, midi: 69, dur: 1, vel: 0.76 },
-      { beat: 3, midi: 67, dur: 1, vel: 0.74 },
-      { beat: 4, midi: 66, dur: 1.5, vel: 0.82 },
-      { beat: 5.5, midi: 67, dur: 0.5, vel: 0.76 },
-      { beat: 6, midi: 63, dur: 2, vel: 0.78 },
-      { beat: 8, midi: 62, dur: 1, vel: 0.76 },
-      { beat: 9, midi: 63, dur: 1, vel: 0.78 },
-      { beat: 10, midi: 66, dur: 1.5, vel: 0.84 },
-      { beat: 11.5, midi: 67, dur: 0.5, vel: 0.8 },
-      { beat: 12, midi: 69, dur: 3.5, vel: 0.86 },
-      { beat: 16, midi: 72, dur: 1.5, vel: 0.84 },
-      { beat: 17.5, midi: 70, dur: 0.5, vel: 0.78 },
-      { beat: 18, midi: 69, dur: 1, vel: 0.8 },
-      { beat: 19, midi: 67, dur: 1, vel: 0.78 },
-      { beat: 20, midi: 66, dur: 1.5, vel: 0.82 },
-      { beat: 21.5, midi: 63, dur: 0.5, vel: 0.74 },
-      { beat: 22, midi: 62, dur: 2, vel: 0.8 },
-      { beat: 24, midi: 67, dur: 1.5, vel: 0.8 },
-      { beat: 25.5, midi: 66, dur: 0.5, vel: 0.76 },
-      { beat: 26, midi: 63, dur: 1, vel: 0.76 },
-      { beat: 27, midi: 66, dur: 1, vel: 0.78 },
-      { beat: 28, midi: 62, dur: 4, vel: 0.82 },
+      { beat: 0, midi: 69, dur: 1.0, vel: 0.84 },
+      { beat: 1, midi: 70, dur: 0.5, vel: 0.8 },
+      { beat: 1.5, midi: 69, dur: 0.5, vel: 0.82 },
+      { beat: 2, midi: 67, dur: 1.0, vel: 0.82 },
+      { beat: 3, midi: 66, dur: 1.0, vel: 0.86 },
+      { beat: 4, midi: 63, dur: 1.5, vel: 0.84 },
+      { beat: 5.5, midi: 66, dur: 0.5, vel: 0.82 },
+      { beat: 6, midi: 67, dur: 1.0, vel: 0.84 },
+      { beat: 7, midi: 66, dur: 1.0, vel: 0.8 },
+      { beat: 8, midi: 63, dur: 1.0, vel: 0.8 },
+      { beat: 9, midi: 62, dur: 1.0, vel: 0.82 },
+      { beat: 10, midi: 63, dur: 0.5, vel: 0.8 },
+      { beat: 10.5, midi: 66, dur: 0.5, vel: 0.84 },
+      { beat: 11, midi: 67, dur: 1.0, vel: 0.86 },
+      { beat: 12, midi: 69, dur: 2.5, vel: 0.88 },
+      { beat: 14.5, midi: 67, dur: 0.5, vel: 0.8 },
+      { beat: 15, midi: 66, dur: 1.0, vel: 0.82 },
+      { beat: 16, midi: 69, dur: 0.5, vel: 0.84 },
+      { beat: 16.5, midi: 70, dur: 0.5, vel: 0.86 },
+      { beat: 17, midi: 73, dur: 1.0, vel: 0.9 },
+      { beat: 18, midi: 74, dur: 1.5, vel: 0.92 },
+      { beat: 19.5, midi: 73, dur: 0.5, vel: 0.86 },
+      { beat: 20, midi: 70, dur: 1.0, vel: 0.84 },
+      { beat: 21, midi: 69, dur: 1.0, vel: 0.84 },
+      { beat: 22, midi: 67, dur: 1.0, vel: 0.82 },
+      { beat: 23, midi: 66, dur: 1.0, vel: 0.82 },
+      { beat: 24, midi: 67, dur: 1.0, vel: 0.84 },
+      { beat: 25, midi: 66, dur: 0.5, vel: 0.82 },
+      { beat: 25.5, midi: 63, dur: 0.5, vel: 0.8 },
+      { beat: 26, midi: 66, dur: 1.0, vel: 0.82 },
+      { beat: 27, midi: 63, dur: 1.0, vel: 0.8 },
+      { beat: 28, midi: 62, dur: 4.0, vel: 0.86 },
     ],
     chords: [
-      { bar: 0, notes: [62, 66, 69], bass: 50 }, // D
-      { bar: 1, notes: [63, 67, 70], bass: 51 }, // Eb
-      { bar: 2, notes: [62, 66, 69], bass: 50 }, // D
-      { bar: 3, notes: [62, 66, 69], bass: 50 }, // D
-      { bar: 4, notes: [60, 63, 67], bass: 48 }, // Cm
-      { bar: 5, notes: [62, 66, 69], bass: 50 }, // D
-      { bar: 6, notes: [63, 67, 70], bass: 51 }, // Eb
-      { bar: 7, notes: [62, 66, 69], bass: 50 }, // D
+      { bar: 0, notes: [50, 54, 57], bass: 50 },
+      { bar: 1, notes: [51, 55, 58], bass: 51 },
+      { bar: 2, notes: [50, 54, 57], bass: 50 },
+      { bar: 3, notes: [50, 54, 57], bass: 50 },
+      { bar: 4, notes: [50, 55, 58], bass: 43 },
+      { bar: 5, notes: [50, 54, 57], bass: 50 },
+      { bar: 6, notes: [51, 55, 58], bass: 51 },
+      { bar: 7, notes: [50, 54, 57], bass: 50 },
     ],
   },
   {
     info: {
       id: 'tr-yeni-yil-senligi',
       culture: 'turkish',
-      titleTr: 'Yeni Yıl Şenliği (Kanun & Keman)',
-      titleEn: 'Anatolian New Year (Kanun & Violin)',
-      subtitleTr: 'Kanun, Keman, Klasik Gitar & Neşeli Kış Ritmi',
-      subtitleEn: 'Turkish Kanun, Violin, Nylon Guitar & Festive Pulse',
-      bpm: 112,
+      titleTr: 'Yeni Yıl Şenliği (Hicazkâr Longa)',
+      titleEn: 'Turkish New Year Festivity (Hicazkâr Longa)',
+      subtitleTr: 'Klarnet, Keman, Ud, Darbuka & Zilli Def',
+      subtitleEn: 'Clarinet, Violin, Ud, Darbuka & Tambourine',
+      bpm: 118,
       beatsPerBar: 4,
-      hasSleighBells: true,
+      hasSleighBells: false,
       hasFireplace: false,
     },
     totalBeats: 32,
-    leadInstrument: 'nylon',
+    leadInstrument: 'clarinet',
     accompaniment: 'turkish',
-    // A Minor / Hüseyni bright warm festive melody
+    turkishUsul: 'longa',
     melody: [
-      { beat: 0, midi: 69, dur: 1, vel: 0.84 },
-      { beat: 1, midi: 72, dur: 0.5, vel: 0.8 },
-      { beat: 1.5, midi: 71, dur: 0.5, vel: 0.78 },
-      { beat: 2, midi: 69, dur: 1, vel: 0.84 },
-      { beat: 3, midi: 67, dur: 1, vel: 0.8 },
-      { beat: 4, midi: 64, dur: 1.5, vel: 0.82 },
-      { beat: 5.5, midi: 67, dur: 0.5, vel: 0.78 },
-      { beat: 6, midi: 69, dur: 2, vel: 0.86 },
-      { beat: 8, midi: 72, dur: 1, vel: 0.86 },
-      { beat: 9, midi: 74, dur: 0.5, vel: 0.84 },
-      { beat: 9.5, midi: 72, dur: 0.5, vel: 0.8 },
-      { beat: 10, midi: 71, dur: 1, vel: 0.84 },
-      { beat: 11, midi: 69, dur: 1, vel: 0.82 },
-      { beat: 12, midi: 67, dur: 1.5, vel: 0.82 },
-      { beat: 13.5, midi: 64, dur: 0.5, vel: 0.78 },
-      { beat: 14, midi: 67, dur: 2, vel: 0.84 },
-      { beat: 16, midi: 76, dur: 1.5, vel: 0.9 },
-      { beat: 17.5, midi: 74, dur: 0.5, vel: 0.84 },
-      { beat: 18, midi: 72, dur: 1, vel: 0.86 },
-      { beat: 19, midi: 71, dur: 1, vel: 0.82 },
-      { beat: 20, midi: 69, dur: 1, vel: 0.84 },
-      { beat: 21, midi: 72, dur: 1, vel: 0.86 },
-      { beat: 22, midi: 71, dur: 2, vel: 0.84 },
-      { beat: 24, midi: 69, dur: 1, vel: 0.84 },
-      { beat: 25, midi: 67, dur: 0.5, vel: 0.8 },
-      { beat: 25.5, midi: 69, dur: 0.5, vel: 0.82 },
-      { beat: 26, midi: 67, dur: 1, vel: 0.8 },
-      { beat: 27, midi: 64, dur: 1, vel: 0.78 },
-      { beat: 28, midi: 69, dur: 4, vel: 0.9 },
+      { beat: 0, midi: 67, dur: 0.5, vel: 0.88 },
+      { beat: 0.5, midi: 68, dur: 0.5, vel: 0.84 },
+      { beat: 1, midi: 71, dur: 0.5, vel: 0.9 },
+      { beat: 1.5, midi: 72, dur: 0.5, vel: 0.88 },
+      { beat: 2, midi: 74, dur: 1.0, vel: 0.92 },
+      { beat: 3, midi: 72, dur: 0.5, vel: 0.86 },
+      { beat: 3.5, midi: 71, dur: 0.5, vel: 0.84 },
+      { beat: 4, midi: 68, dur: 0.5, vel: 0.84 },
+      { beat: 4.5, midi: 71, dur: 0.5, vel: 0.88 },
+      { beat: 5, midi: 68, dur: 0.5, vel: 0.82 },
+      { beat: 5.5, midi: 67, dur: 0.5, vel: 0.82 },
+      { beat: 6, midi: 66, dur: 0.5, vel: 0.84 },
+      { beat: 6.5, midi: 67, dur: 1.5, vel: 0.9 },
+      { beat: 8, midi: 74, dur: 0.5, vel: 0.9 },
+      { beat: 8.5, midi: 75, dur: 0.5, vel: 0.88 },
+      { beat: 9, midi: 78, dur: 0.5, vel: 0.94 },
+      { beat: 9.5, midi: 79, dur: 0.5, vel: 0.95 },
+      { beat: 10, midi: 78, dur: 0.5, vel: 0.9 },
+      { beat: 10.5, midi: 75, dur: 0.5, vel: 0.86 },
+      { beat: 11, midi: 74, dur: 1.0, vel: 0.9 },
+      { beat: 12, midi: 72, dur: 0.5, vel: 0.88 },
+      { beat: 12.5, midi: 74, dur: 0.5, vel: 0.88 },
+      { beat: 13, midi: 72, dur: 0.5, vel: 0.84 },
+      { beat: 13.5, midi: 71, dur: 0.5, vel: 0.84 },
+      { beat: 14, midi: 68, dur: 1.0, vel: 0.86 },
+      { beat: 15, midi: 67, dur: 1.0, vel: 0.88 },
+      { beat: 16, midi: 72, dur: 1.0, vel: 0.9 },
+      { beat: 17, midi: 74, dur: 0.5, vel: 0.88 },
+      { beat: 17.5, midi: 75, dur: 0.5, vel: 0.9 },
+      { beat: 18, midi: 74, dur: 1.0, vel: 0.9 },
+      { beat: 19, midi: 72, dur: 1.0, vel: 0.86 },
+      { beat: 20, midi: 71, dur: 0.5, vel: 0.88 },
+      { beat: 20.5, midi: 72, dur: 0.5, vel: 0.88 },
+      { beat: 21, midi: 71, dur: 0.5, vel: 0.86 },
+      { beat: 21.5, midi: 68, dur: 0.5, vel: 0.84 },
+      { beat: 22, midi: 67, dur: 2.0, vel: 0.9 },
+      { beat: 24, midi: 71, dur: 0.5, vel: 0.88 },
+      { beat: 24.5, midi: 72, dur: 0.5, vel: 0.88 },
+      { beat: 25, midi: 74, dur: 1.0, vel: 0.92 },
+      { beat: 26, midi: 72, dur: 0.5, vel: 0.88 },
+      { beat: 26.5, midi: 71, dur: 0.5, vel: 0.86 },
+      { beat: 27, midi: 68, dur: 1.0, vel: 0.86 },
+      { beat: 28, midi: 71, dur: 0.5, vel: 0.88 },
+      { beat: 28.5, midi: 68, dur: 0.5, vel: 0.86 },
+      { beat: 29, midi: 66, dur: 0.5, vel: 0.84 },
+      { beat: 29.5, midi: 68, dur: 0.5, vel: 0.84 },
+      { beat: 30, midi: 67, dur: 2.0, vel: 0.94 },
     ],
     chords: [
-      { bar: 0, notes: [57, 60, 64], bass: 45 }, // Am
-      { bar: 1, notes: [57, 60, 64], bass: 45 }, // Am
-      { bar: 2, notes: [60, 64, 67], bass: 48 }, // C
-      { bar: 3, notes: [59, 62, 67], bass: 43 }, // G
-      { bar: 4, notes: [60, 65, 69], bass: 41 }, // F
-      { bar: 5, notes: [59, 64, 68], bass: 40 }, // E
-      { bar: 6, notes: [62, 65, 69], bass: 50 }, // Dm
-      { bar: 7, notes: [57, 60, 64], bass: 45 }, // Am
+      { bar: 0, notes: [43, 47, 50], bass: 43 },
+      { bar: 1, notes: [44, 48, 51], bass: 44 },
+      { bar: 2, notes: [43, 47, 50], bass: 43 },
+      { bar: 3, notes: [43, 47, 50], bass: 43 },
+      { bar: 4, notes: [48, 51, 55], bass: 48 },
+      { bar: 5, notes: [43, 47, 50], bass: 43 },
+      { bar: 6, notes: [44, 48, 51], bass: 44 },
+      { bar: 7, notes: [43, 47, 50], bass: 43 },
     ],
   },
 
@@ -737,37 +789,49 @@ interface SampledOrchestra {
   violin: Smplr;
   kanun: Smplr;
   ney: Smplr;
+  clarinet: Smplr;
+  cello: Smplr;
 }
 
 type InstrumentKey = keyof SampledOrchestra;
 
 const INSTRUMENT_DEFS: Record<InstrumentKey, { sf: string; volume: number; pan: number }> = {
-  piano: { sf: 'acoustic_grand_piano', volume: 88, pan: -0.14 },
-  strings: { sf: 'string_ensemble_1', volume: 56, pan: 0 },
+  piano: { sf: 'acoustic_grand_piano', volume: 86, pan: -0.14 },
+  strings: { sf: 'string_ensemble_1', volume: 54, pan: 0 },
   harp: { sf: 'orchestral_harp', volume: 74, pan: 0.32 },
   celesta: { sf: 'celesta', volume: 74, pan: 0.24 },
   flute: { sf: 'flute', volume: 74, pan: -0.2 },
   horn: { sf: 'french_horn', volume: 70, pan: 0.16 },
   bass: { sf: 'acoustic_bass', volume: 82, pan: 0 },
   koto: { sf: 'koto', volume: 86, pan: 0.22 },
-  nylon: { sf: 'acoustic_guitar_nylon', volume: 84, pan: -0.22 },
-  violin: { sf: 'violin', volume: 72, pan: 0.12 },
-  kanun: { sf: 'dulcimer', volume: 88, pan: 0.28 },
-  ney: { sf: 'pan_flute', volume: 78, pan: -0.18 },
+  nylon: { sf: 'acoustic_guitar_nylon', volume: 88, pan: -0.22 },
+  violin: { sf: 'violin', volume: 82, pan: 0.14 },
+  kanun: { sf: 'dulcimer', volume: 54, pan: 0.28 },
+  ney: { sf: 'pan_flute', volume: 72, pan: -0.18 },
+  clarinet: { sf: 'clarinet', volume: 90, pan: 0.06 },
+  cello: { sf: 'cello', volume: 78, pan: -0.12 },
 };
 
 function getRequiredInstruments(score: TrackScore): InstrumentKey[] {
-  const keys = new Set<InstrumentKey>(['piano', 'strings', 'bass', score.leadInstrument]);
+  const keys = new Set<InstrumentKey>(['strings', score.leadInstrument]);
   if (score.accompaniment === 'turkish') {
-    keys.add('kanun');
     keys.add('nylon');
     keys.add('violin');
+    keys.add('cello');
+    keys.add('clarinet');
+    keys.add('kanun');
   } else if (score.accompaniment === 'asian') {
+    keys.add('piano');
     keys.add('koto');
     keys.add('harp');
     keys.add('flute');
   } else if (score.accompaniment === 'orchestral') {
+    keys.add('piano');
+    keys.add('bass');
     keys.add('harp');
+  } else {
+    keys.add('piano');
+    keys.add('bass');
   }
   if (score.leadInstrument === 'piano') {
     keys.add('celesta');
@@ -1041,6 +1105,79 @@ class HolidayOrchestraEngine {
     this.trackAux(osc2);
   }
 
+  /** Authentic Turkish Bendir / Darbuka / Zilli Def percussion synthesis (Düm, Tek, Ka, Def)! */
+  private playTurkishPercussion(time: number, stroke: 'dum' | 'tek' | 'ka' | 'def', gainScale = 1) {
+    const ctx = this.ctx;
+    if (!ctx || !this.masterGain || !this.noiseBuffer) return;
+
+    if (stroke === 'dum') {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(126, time);
+      osc.frequency.exponentialRampToValueAtTime(62, time + 0.14);
+
+      const out = ctx.createGain();
+      out.gain.setValueAtTime(0.001, time);
+      out.gain.linearRampToValueAtTime(0.24 * gainScale, time + 0.008);
+      out.gain.exponentialRampToValueAtTime(0.0008, time + 0.28);
+
+      osc.connect(out);
+      out.connect(this.masterGain);
+      osc.start(time);
+      osc.stop(time + 0.3);
+      this.trackAux(osc);
+    } else if (stroke === 'tek' || stroke === 'ka') {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      const baseHz = stroke === 'tek' ? 460 : 540;
+      osc.frequency.setValueAtTime(baseHz, time);
+      osc.frequency.exponentialRampToValueAtTime(baseHz * 0.62, time + 0.065);
+
+      const g = ctx.createGain();
+      const amp = (stroke === 'tek' ? 0.11 : 0.06) * gainScale;
+      g.gain.setValueAtTime(0.001, time);
+      g.gain.linearRampToValueAtTime(amp, time + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0008, time + 0.09);
+
+      const snap = ctx.createBufferSource();
+      snap.buffer = this.noiseBuffer;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = stroke === 'tek' ? 2400 : 3200;
+      bp.Q.value = 2.4;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(amp * 0.9, time);
+      ng.gain.exponentialRampToValueAtTime(0.0008, time + 0.045);
+
+      osc.connect(g);
+      g.connect(this.masterGain);
+      snap.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.masterGain);
+      osc.start(time);
+      osc.stop(time + 0.1);
+      snap.start(time, Math.random() * 1.1, 0.06);
+      this.trackAux(osc);
+      this.trackAux(snap);
+    } else {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'bandpass';
+      hp.frequency.value = 8200;
+      hp.Q.value = 4.2;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.001, time);
+      ng.gain.linearRampToValueAtTime(0.035 * gainScale, time + 0.006);
+      ng.gain.exponentialRampToValueAtTime(0.0008, time + 0.11);
+      src.connect(hp);
+      hp.connect(ng);
+      ng.connect(this.masterGain);
+      src.start(time, Math.random() * 1.2, 0.13);
+      this.trackAux(src);
+    }
+  }
+
   private playSleighBell(time: number, accent: boolean) {
     const ctx = this.ctx!;
     if (!this.noiseBuffer || !this.masterGain || !this.reverbNode) return;
@@ -1118,18 +1255,24 @@ class HolidayOrchestraEngine {
         if (score.accompaniment === 'turkish') {
           ch.notes.forEach((n, idx) => {
             orch.nylon?.start({
-              note: n - 12,
-              time: barTime + idx * 0.032,
-              duration: barDur * 0.86,
-              velocity: 68,
+              note: n,
+              time: barTime + idx * 0.024,
+              duration: beatSec * 1.6,
+              velocity: 74,
             });
-            const kanunTime = barTime + idx * 0.38 * beatSec;
-            if (kanunTime < barTime + barDur && orch.kanun) {
-              orch.kanun.start({ note: n + 12, time: kanunTime, duration: 1.45, velocity: 72 });
-              orch.kanun.start({ note: n, time: kanunTime + 0.018, duration: 1.2, velocity: 50 });
+            if (idx < 2) {
+              orch.nylon?.start({
+                note: n,
+                time: barTime + beatSec * 2.5 + idx * 0.02,
+                duration: beatSec * 1.1,
+                velocity: 62,
+              });
             }
           });
-          orch.bass?.start({ note: ch.bass, time: barTime, duration: barDur * 0.9, velocity: 78 });
+          orch.cello?.start({ note: ch.bass, time: barTime, duration: barDur * 0.96, velocity: 78 });
+          if (orch.kanun) {
+            orch.kanun.start({ note: ch.notes[1] ?? ch.notes[0], time: barTime + beatSec * 2, duration: 1.0, velocity: 48 });
+          }
         } else if (score.accompaniment === 'asian') {
           ch.notes.forEach((n, idx) => {
             const kTime = barTime + idx * 0.5 * beatSec;
@@ -1176,6 +1319,30 @@ class HolidayOrchestraEngine {
         ch.notes.forEach((n) => this.playFallbackNote(n, barTime, barDur, 0.7, true));
         this.playFallbackNote(ch.bass, barTime, barDur * 0.9, 0.9, false);
       }
+
+      // Always play authentic Turkish Darbuka / Bendir / Zilli Def Usul rhythm from beat 0!
+      if (score.turkishUsul === 'duyek') {
+        this.playTurkishPercussion(barTime, 'dum', 0.92);
+        this.playTurkishPercussion(barTime + beatSec * 1.0, 'tek', 0.85);
+        this.playTurkishPercussion(barTime + beatSec * 1.5, 'ka', 0.6);
+        this.playTurkishPercussion(barTime + beatSec * 2.0, 'tek', 0.85);
+        this.playTurkishPercussion(barTime + beatSec * 2.5, 'dum', 0.88);
+        this.playTurkishPercussion(barTime + beatSec * 3.5, 'tek', 0.78);
+      } else if (score.turkishUsul === 'sofyan') {
+        this.playTurkishPercussion(barTime, 'dum', 0.78);
+        this.playTurkishPercussion(barTime + beatSec * 2.0, 'tek', 0.72);
+        this.playTurkishPercussion(barTime + beatSec * 3.0, 'ka', 0.55);
+      } else if (score.turkishUsul === 'longa') {
+        for (const sub of [0, 2]) {
+          const tSub = barTime + sub * beatSec;
+          this.playTurkishPercussion(tSub, 'dum', 1.0);
+          this.playTurkishPercussion(tSub + beatSec * 0.5, 'tek', 0.88);
+          this.playTurkishPercussion(tSub + beatSec * 0.75, 'ka', 0.7);
+          this.playTurkishPercussion(tSub + beatSec * 1.0, 'dum', 0.9);
+          this.playTurkishPercussion(tSub + beatSec * 1.5, 'tek', 0.95);
+          this.playTurkishPercussion(tSub + beatSec * 1.5, 'def', 0.9);
+        }
+      }
     }
 
     // 2. Expressive Lead Melody
@@ -1186,14 +1353,23 @@ class HolidayOrchestraEngine {
       const velMidi = Math.round(Math.min(120, Math.max(42, (ev.vel ?? 0.8) * 106)));
 
       if (hasAnySample) {
-        orch.piano?.start({
-          note: ev.midi,
-          time: t,
-          duration: d + 0.25,
-          velocity: score.leadInstrument === 'piano' ? velMidi : Math.round(velMidi * 0.62),
-        });
+        if (score.accompaniment !== 'turkish') {
+          orch.piano?.start({
+            note: ev.midi,
+            time: t,
+            duration: d + 0.25,
+            velocity: score.leadInstrument === 'piano' ? velMidi : Math.round(velMidi * 0.62),
+          });
+        }
 
         switch (score.leadInstrument) {
+          case 'clarinet':
+            orch.clarinet?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.94) });
+            orch.violin?.start({ note: ev.midi, time: t + 0.012, duration: d * 0.94, velocity: Math.round(velMidi * 0.62) });
+            if (ev.dur >= 1.0) {
+              orch.nylon?.start({ note: ev.midi - 12, time: t, duration: d * 0.85, velocity: Math.round(velMidi * 0.54) });
+            }
+            break;
           case 'celesta':
             orch.celesta?.start({ note: ev.midi + 12, time: t, duration: d + 0.3, velocity: Math.round(velMidi * 0.82) });
             break;
@@ -1208,21 +1384,22 @@ class HolidayOrchestraEngine {
             orch.flute?.start({ note: ev.midi + 12, time: t, duration: d * 0.9, velocity: Math.round(velMidi * 0.56) });
             break;
           case 'kanun':
-            orch.kanun?.start({ note: ev.midi, time: t, duration: d + 0.35, velocity: Math.round(velMidi * 0.95) });
-            orch.kanun?.start({ note: ev.midi + 12, time: t + 0.016, duration: d + 0.25, velocity: Math.round(velMidi * 0.58) });
-            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.95, velocity: Math.round(velMidi * 0.56) });
+            orch.kanun?.start({ note: ev.midi, time: t, duration: d + 0.3, velocity: Math.round(velMidi * 0.82) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.95, velocity: Math.round(velMidi * 0.68) });
             break;
           case 'ney':
-            orch.ney?.start({ note: ev.midi + 12, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.86) });
-            orch.kanun?.start({ note: ev.midi, time: t + 0.025, duration: d + 0.3, velocity: Math.round(velMidi * 0.64) });
+            orch.ney?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
+            orch.nylon?.start({ note: ev.midi - 12, time: t + 0.02, duration: d * 0.85, velocity: Math.round(velMidi * 0.62) });
             break;
           case 'nylon':
             orch.nylon?.start({ note: ev.midi, time: t, duration: d + 0.25, velocity: Math.round(velMidi * 0.88) });
-            orch.kanun?.start({ note: ev.midi + 12, time: t + 0.014, duration: d + 0.25, velocity: Math.round(velMidi * 0.66) });
-            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.92, velocity: Math.round(velMidi * 0.58) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.92, velocity: Math.round(velMidi * 0.64) });
             break;
           case 'violin':
-            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.84) });
+            orch.violin?.start({ note: ev.midi, time: t, duration: d * 0.96, velocity: Math.round(velMidi * 0.92) });
+            if (score.accompaniment === 'turkish') {
+              orch.nylon?.start({ note: ev.midi - 12, time: t + 0.015, duration: d * 0.85, velocity: Math.round(velMidi * 0.58) });
+            }
             break;
           case 'piano':
             if (ev.beat % barBeats === 0) {
