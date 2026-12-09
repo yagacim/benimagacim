@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TREE_THEMES } from '../../shared/catalog';
 import type { TreeTheme } from '../../shared/types';
-import { createContactShadowMesh } from './lightingStudio';
+import { createContactShadowMesh, type QualityPreset } from './lightingStudio';
 import { FOLIAGE_POKE_SLOTS, type FoliagePokeUniforms } from './physicsEngine';
 
 /**
@@ -305,7 +305,7 @@ function createCrossedFrondGeometry(): THREE.BufferGeometry {
 export function buildRealisticChristmasTree(
   theme: TreeTheme,
   pokeUniforms?: FoliagePokeUniforms,
-  isMobile = false,
+  quality: QualityPreset = 'balanced',
 ): {
   group: THREE.Group;
   raycastTarget: THREE.Mesh;
@@ -400,13 +400,18 @@ export function buildRealisticChristmasTree(
   const frondInstances: InstanceData[] = [];
   const limbInstances: InstanceData[] = [];
 
-  const layers = isMobile ? 15 : 21;
-  const mobileScaleBoost = isMobile ? 1.18 : 1.0;
+  const isPerf = quality === 'performance';
+  const isUltra = quality === 'ultra';
+  const layers = isPerf ? 14 : isUltra ? 21 : 17;
+  const scaleBoost = isPerf ? 1.22 : isUltra ? 1.0 : 1.1;
+  const baseCount = isPerf ? 15 : isUltra ? 28 : 21;
+  const topDrop = isPerf ? 11 : isUltra ? 21 : 15;
+
   for (let layer = 0; layer < layers; layer++) {
     const u = layer / (layers - 1); // 0 bottom .. 1 spire
     const y = 0.72 + u * 4.62;
     const tierRadius = (1 - u) * 1.98 + 0.16;
-    const count = Math.max(4, Math.round((isMobile ? 18 : 28) - u * (isMobile ? 13 : 21)));
+    const count = Math.max(4, Math.round(baseCount - u * topDrop));
     const spiralOffset = layer * 2.39996;
 
     for (let i = 0; i < count; i++) {
@@ -414,7 +419,6 @@ export function buildRealisticChristmasTree(
       const len = tierRadius * (0.85 + rand() * 0.28);
       const startR = tierRadius * 0.1;
 
-      // Drooping lower fir branches -> gracefully upturned spire branches near top
       const pitch = 0.24 - u * 0.58 + (rand() - 0.5) * 0.14;
       const yaw = Math.atan2(Math.cos(a), Math.sin(a));
 
@@ -426,15 +430,15 @@ export function buildRealisticChristmasTree(
         pos: new THREE.Vector3(px, py, pz),
         rot: new THREE.Euler(pitch, yaw, (rand() - 0.5) * 0.35, 'YXZ'),
         scale: new THREE.Vector3(
-          (0.76 + (1 - u) * 0.52) * mobileScaleBoost,
-          (0.72 + (1 - u) * 0.42) * mobileScaleBoost,
+          (0.76 + (1 - u) * 0.52) * scaleBoost,
+          (0.72 + (1 - u) * 0.42) * scaleBoost,
           len,
         ),
         shade: 0.8 + rand() * 0.34,
       });
 
-      // Outer feathery tip spray for lush irregular botanical silhouette (skipped on mobile to halve alpha-test overdraw)
-      if (!isMobile && layer < layers - 3 && i % 2 === 0) {
+      // Outer feathery tip spray (full density in Ultra, 1/3 in Balanced, skipped in Performance for ultra-low overdraw)
+      if ((isUltra && layer < layers - 3 && i % 2 === 0) || (!isPerf && !isUltra && layer < layers - 4 && i % 3 === 0)) {
         const midR = len * 0.48;
         frondInstances.push({
           pos: new THREE.Vector3(
@@ -472,7 +476,7 @@ export function buildRealisticChristmasTree(
   }
 
   const instFronds = new THREE.InstancedMesh(frondGeo, frondMat, frondInstances.length);
-  instFronds.castShadow = !isMobile;
+  instFronds.castShadow = isUltra;
   instFronds.receiveShadow = true;
 
   const dummy = new THREE.Object3D();

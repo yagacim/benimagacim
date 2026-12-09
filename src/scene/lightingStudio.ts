@@ -203,8 +203,30 @@ export interface StudioLightRig {
   ) => void;
 }
 
-export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
-  if (!isMobile) {
+export type QualityPreset = 'performance' | 'balanced' | 'ultra';
+
+export function detectDefaultQuality(): QualityPreset {
+  if (typeof window === 'undefined') return 'balanced';
+  try {
+    const saved = localStorage.getItem('benimagacim_quality');
+    if (saved === 'performance' || saved === 'balanced' || saved === 'ultra') {
+      return saved;
+    }
+  } catch {
+    // ignore
+  }
+  const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const isMobile = window.innerWidth < 768 || (isTouch && window.innerWidth < 1024);
+  if (isMobile) return 'performance';
+  const cores = navigator.hardwareConcurrency || 4;
+  return cores >= 6 ? 'ultra' : 'balanced';
+}
+
+export function createStudioLightingRig(quality: QualityPreset): StudioLightRig {
+  const isPerf = quality === 'performance';
+  const isUltra = quality === 'ultra';
+
+  if (isUltra) {
     RectAreaLightUniformsLib.init();
   }
   const group = new THREE.Group();
@@ -214,45 +236,47 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   const nightHemiSky = new THREE.Color('#223352');
   const dayHemiGround = new THREE.Color('#473425');
   const nightHemiGround = new THREE.Color('#140d08');
-  const hemi = new THREE.HemisphereLight('#f5e7d2', '#473425', isMobile ? 0.82 : 0.62);
+  const hemi = new THREE.HemisphereLight('#f5e7d2', '#473425', isUltra ? 0.62 : 0.85);
   group.add(hemi);
 
-  // 2. Window Area Light (Desktop uses RectAreaLight; Mobile skips costly LTC texture lookups & uses crisp fill)
-  const windowArea = new THREE.RectAreaLight('#bad8ff', isMobile ? 0 : 2.8, 2.8, 4.5);
+  // 2. Window Area Light (Ultra uses RectAreaLight for realistic soft specular reflections)
+  const windowArea = new THREE.RectAreaLight('#bad8ff', isUltra ? 2.8 : 0, 2.8, 4.5);
   windowArea.position.set(-3.05, 3.35, 1.5);
   windowArea.lookAt(0.8, 1.5, 0.6);
-  if (!isMobile) group.add(windowArea);
+  if (isUltra) group.add(windowArea);
 
-  // 3. Fireplace Hearth Area Light (Desktop RectAreaLight; Mobile uses existing hearth PointLight for 2x GPU speed)
-  const fireAreaLight = new THREE.RectAreaLight('#ff8f32', isMobile ? 0 : 4.4, 1.5, 1.35);
+  // 3. Fireplace Hearth Area Light (Ultra uses RectAreaLight)
+  const fireAreaLight = new THREE.RectAreaLight('#ff8f32', isUltra ? 4.4 : 0, 1.5, 1.35);
   fireAreaLight.position.set(2.45, 0.85, -2.72);
   fireAreaLight.lookAt(0.6, 0.7, 1.2);
-  if (!isMobile) group.add(fireAreaLight);
+  if (isUltra) group.add(fireAreaLight);
 
-  // 4. Crisp Window Moonlight Key Shadow Caster (tightened frustum = 2x sharper shadows!)
-  const windowKey = new THREE.DirectionalLight('#c4dcff', isMobile ? 1.55 : 1.35);
+  // 4. Crisp Window Moonlight Key Shadow Caster (Disabled in Performance mode for maximum mobile FPS!)
+  const windowKey = new THREE.DirectionalLight('#c4dcff', isUltra ? 1.35 : 1.55);
   windowKey.position.set(-4.8, 5.1, 2.4);
   windowKey.target.position.set(0.4, 1.3, 0.1);
-  windowKey.castShadow = true;
-  const shadowRes = isMobile ? 512 : 2048;
-  windowKey.shadow.mapSize.set(shadowRes, shadowRes);
-  windowKey.shadow.camera.near = 1.2;
-  windowKey.shadow.camera.far = 15.5;
-  windowKey.shadow.camera.left = -4.2;
-  windowKey.shadow.camera.right = 4.2;
-  windowKey.shadow.camera.top = 5.4;
-  windowKey.shadow.camera.bottom = -1.6;
-  windowKey.shadow.bias = -0.0003;
-  windowKey.shadow.normalBias = 0.028;
-  windowKey.shadow.radius = isMobile ? 2.0 : 3.2;
+  windowKey.castShadow = !isPerf;
+  if (!isPerf) {
+    const shadowRes = isUltra ? 2048 : 1024;
+    windowKey.shadow.mapSize.set(shadowRes, shadowRes);
+    windowKey.shadow.camera.near = 1.2;
+    windowKey.shadow.camera.far = 15.5;
+    windowKey.shadow.camera.left = -4.2;
+    windowKey.shadow.camera.right = 4.2;
+    windowKey.shadow.camera.top = 5.4;
+    windowKey.shadow.camera.bottom = -1.6;
+    windowKey.shadow.bias = -0.0003;
+    windowKey.shadow.normalBias = 0.028;
+    windowKey.shadow.radius = isUltra ? 3.2 : 2.2;
+  }
   group.add(windowKey, windowKey.target);
 
-  // 5. Warm Salon Chandelier SpotLight (Mobile disables second shadow map for massive frame-time savings!)
+  // 5. Warm Salon Chandelier SpotLight (Shadow casting enabled only in Ultra mode)
   const salonSpot = new THREE.SpotLight('#ffe4bc', 18.0, 15, Math.PI / 3.1, 0.78, 1.5);
   salonSpot.position.set(3.2, 6.2, 3.6);
   salonSpot.target.position.set(0.2, 1.6, -0.1);
-  salonSpot.castShadow = !isMobile;
-  if (!isMobile) {
+  salonSpot.castShadow = isUltra;
+  if (isUltra) {
     salonSpot.shadow.mapSize.set(1024, 1024);
     salonSpot.shadow.bias = -0.0003;
     salonSpot.shadow.normalBias = 0.022;
@@ -260,7 +284,7 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   }
   group.add(salonSpot, salonSpot.target);
 
-  // 6. Multi-Layer Evergreen Fairy-Light Illumination (Desktop: 4 lights; Mobile: 2 fast lights)
+  // 6. Multi-Layer Evergreen Fairy-Light Illumination (Perf: 2 lights, Balanced: 3 lights, Ultra: 4 lights)
   const treeInnerLower = new THREE.PointLight('#ffc870', 1.75, 5.8, 1.85);
   treeInnerLower.position.set(0.72, 1.72, 0.72);
   const treeInnerMid = new THREE.PointLight('#ffd896', 1.45, 5.4, 1.85);
@@ -270,9 +294,8 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   const treeFloorAura = new THREE.PointLight('#ffd082', 0.6, 6.8, 1.8);
   treeFloorAura.position.set(0.28, 1.0, 1.3);
   group.add(treeInnerLower, treeInnerMid);
-  if (!isMobile) {
-    group.add(treeInnerSide, treeFloorAura);
-  }
+  if (!isPerf) group.add(treeInnerSide);
+  if (isUltra) group.add(treeFloorAura);
 
   const tmpColorA = new THREE.Color();
   const tmpColorB = new THREE.Color();

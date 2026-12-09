@@ -18,7 +18,12 @@ import type {
 } from '../../shared/types';
 import { buildCulturalRoom, type CulturalRoomHandle } from './culturalRooms';
 import { buildDecorationMesh, getGlowTexture } from './decorationMeshes';
-import { buildSalonPMREMEnvironment, createStudioLightingRig, SafeGTAOPass } from './lightingStudio';
+import {
+  buildSalonPMREMEnvironment,
+  createStudioLightingRig,
+  SafeGTAOPass,
+  type QualityPreset,
+} from './lightingStudio';
 import { ScenePhysicsWorld } from './physicsEngine';
 import { buildRealisticChristmasTree } from './realisticTree';
 
@@ -38,6 +43,7 @@ interface TreeScene3DProps {
   isOwner: boolean;
   lang: Lang;
   autoRotate: boolean;
+  quality: QualityPreset;
   roomLightsOn?: boolean;
   treeLightsOn?: boolean;
   placementCategory: DecorationCategory | null;
@@ -193,6 +199,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     isOwner,
     lang,
     autoRotate,
+    quality,
     roomLightsOn = true,
     treeLightsOn = true,
     placementCategory,
@@ -333,7 +340,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     },
   }));
 
-  // 1. Initialize Renderer, PMREM IBL, PBR Lighting & Bloom Pipeline
+  // 1. Initialize Renderer, PMREM IBL, PBR Lighting & Quality-Scaled Post-Processing Pipeline
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -345,28 +352,28 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const isTouchDevice =
-      typeof window !== 'undefined' &&
-      ('ontouchstart' in window || navigator.maxTouchPoints > 0);
-    const isMobileViewport = width < 768 || (isTouchDevice && width < 1024);
+    const isNarrowViewport = width < 640;
+    const isPerf = quality === 'performance';
+    const isUltra = quality === 'ultra';
 
-    const camera = new THREE.PerspectiveCamera(width < 640 ? 54 : 42, width / height, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(isNarrowViewport ? 54 : 42, width / height, 0.1, 60);
     camera.position.copy(DEFAULT_CAM_POS);
-    if (width < 640) {
+    if (isNarrowViewport) {
       camera.position.set(5.1, 3.0, 5.55);
     }
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: !isMobileViewport,
+      antialias: !isPerf,
       alpha: false,
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileViewport ? 1.15 : 2));
+    const maxDpr = isPerf ? 1.0 : isUltra ? 2.0 : 1.35;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, maxDpr));
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.enabled = !isPerf;
+    renderer.shadowMap.type = isUltra ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Blender 4.0+ default cinematic AgX filmic tone mapping (preserves rich candle/fire gold & crimson velvet)
     renderer.toneMapping = THREE.AgXToneMapping;
@@ -380,27 +387,30 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     scene.environment = envBundle.texture;
     scene.environmentIntensity = 0.62;
 
-    // Post-Processing Pipeline:
-    // Desktop: RenderPass -> SafeGTAOPass -> UnrealBloomPass -> OutputPass
-    // Mobile: Direct single-pass hardware render (avoids 7-pass bloom mip-chain bandwidth stall -> silky 60 FPS!)
+    // Post-Processing Pipeline scaled by Quality Preset:
+    // - Performance: Direct single-pass hardware render (fastest possible 60 FPS on any phone/GPU!)
+    // - Balanced: Direct render on phones, subtle Bloom on larger screens (zero heavy GTAO)
+    // - Ultra: Full cinematic SafeGTAOPass + UnrealBloomPass + OutputPass
     let composer: EffectComposer | null = null;
     let bloomPass: UnrealBloomPass | null = null;
-    if (!isMobileViewport) {
+    if (isUltra || (quality === 'balanced' && !isNarrowViewport)) {
       composer = new EffectComposer(renderer);
       composer.addPass(new RenderPass(scene, camera));
 
-      const gtaoPass = new SafeGTAOPass(scene, camera, width, height);
-      gtaoPass.output = GTAOPass.OUTPUT.Default;
-      gtaoPass.updateGtaoMaterial({
-        radius: 0.36,
-        distanceExponent: 1.8,
-        thickness: 0.85,
-        scale: 1.0,
-        samples: 12,
-        distanceFallOff: 1.0,
-      });
-      gtaoPass.blendIntensity = 0.52;
-      composer.addPass(gtaoPass);
+      if (isUltra) {
+        const gtaoPass = new SafeGTAOPass(scene, camera, width, height);
+        gtaoPass.output = GTAOPass.OUTPUT.Default;
+        gtaoPass.updateGtaoMaterial({
+          radius: 0.36,
+          distanceExponent: 1.8,
+          thickness: 0.85,
+          scale: 1.0,
+          samples: 12,
+          distanceFallOff: 1.0,
+        });
+        gtaoPass.blendIntensity = 0.52;
+        composer.addPass(gtaoPass);
+      }
 
       bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.46, 0.9);
       composer.addPass(bloomPass);
@@ -414,7 +424,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     controls.dampingFactor = 0.065;
     controls.target.copy(DEFAULT_CAM_TARGET);
     controls.minDistance = 2.85;
-    controls.maxDistance = isMobileViewport ? 6.9 : 6.35;
+    controls.maxDistance = isNarrowViewport ? 6.9 : 6.35;
     controls.minPolarAngle = 0.72;
     controls.maxPolarAngle = 1.49;
     controls.minAzimuthAngle = 0.04;
@@ -428,8 +438,8 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     };
     controls.addEventListener('start', stopGlide);
 
-    // ---- STUDIO ARCHVIZ LIGHTING RIG (RectAreaLight + 2048px Tight Shadows + Internal Tree Glow) ----
-    const studioLights = createStudioLightingRig(isMobileViewport);
+    // ---- STUDIO ARCHVIZ LIGHTING RIG (scaled cleanly by Performance / Balanced / Ultra) ----
+    const studioLights = createStudioLightingRig(quality);
     scene.add(studioLights.group);
 
     // Holders
@@ -894,13 +904,13 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       composer?.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [quality]);
 
   useEffect(() => {
     if (autoRotate) userInteractedRef.current = false;
   }, [autoRotate]);
 
-  // 2. Rebuild Cultural Room Scene whenever `backdrop` switches between Turkish / European / American / Asian
+  // 2. Rebuild Cultural Room Scene whenever `backdrop` or `quality` changes
   useEffect(() => {
     const holder = roomHolderRef.current;
     if (!holder) return;
@@ -912,9 +922,9 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     const nextRoom = buildCulturalRoom(backdrop);
     holder.add(nextRoom.group);
     roomHandleRef.current = nextRoom;
-  }, [backdrop]);
+  }, [backdrop, quality]);
 
-  // 3. Rebuild Botanical Instanced Pine Tree whenever `theme` changes
+  // 3. Rebuild Botanical Instanced Pine Tree whenever `theme` or `quality` changes
   useEffect(() => {
     const group = foliageGroupRef.current;
     if (!group) return;
@@ -928,11 +938,10 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
         }
       });
     }
-    const isMobileNow = window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
-    const built = buildRealisticChristmasTree(theme, physicsRef.current.foliage.uniforms, isMobileNow);
+    const built = buildRealisticChristmasTree(theme, physicsRef.current.foliage.uniforms, quality);
     group.add(built.group);
     treeRaycastTargetRef.current = built.raycastTarget;
-  }, [theme]);
+  }, [theme, quality]);
 
   // 4. Rebuild Topper
   useEffect(() => {
@@ -940,9 +949,9 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     if (!holder) return;
     while (holder.children.length > 0) holder.remove(holder.children[0]);
     holder.add(buildTopperGroup(topper));
-  }, [topper]);
+  }, [topper, quality]);
 
-  // 5. Rebuild Micro-LED Fairy Lights + Dark-Room Bokeh Glow Halos
+  // 5. Rebuild Micro-LED Fairy Lights + Dark-Room Bokeh Glow Halos scaled by quality
   useEffect(() => {
     const group = lightsGroupRef.current;
     if (!group) return;
@@ -950,11 +959,13 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     bulbDataRef.current = [];
 
     const lightDef = LIGHTS_OPTIONS.find((l) => l.id === lights) ?? LIGHTS_OPTIONS[0];
-    const isMobileNow = window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
-    const bulbGeo = new THREE.SphereGeometry(0.028, isMobileNow ? 6 : 8, isMobileNow ? 6 : 8);
+    const isPerf = quality === 'performance';
+    const isUltra = quality === 'ultra';
+    const bulbGeo = new THREE.SphereGeometry(0.028, isPerf ? 5 : 8, isPerf ? 5 : 8);
     const glowTex = getGlowTexture();
 
-    const totalBulbs = isMobileNow ? 86 : 138;
+    const totalBulbs = isPerf ? 68 : isUltra ? 138 : 104;
+    const haloStep = isPerf ? 4 : isUltra ? 2 : 3;
     for (let i = 0; i < totalBulbs; i++) {
       const u = i / totalBulbs;
       const y = 0.92 + u * 4.35;
@@ -974,7 +985,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       group.add(bulb);
 
       let halo: THREE.Sprite | undefined;
-      if (i % (isMobileNow ? 3 : 2) === 0) {
+      if (i % haloStep === 0) {
         halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: glowTex,
@@ -993,7 +1004,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
 
       bulbDataRef.current.push({ mesh: bulb, halo, basePos, phase: i * 0.79 });
     }
-  }, [lights]);
+  }, [lights, quality]);
 
   // 6. Sync Decorations onto 3D Tree + Register Pendulum & Gift Wobble/Drop-Bounce Physics!
   useEffect(() => {
@@ -1031,7 +1042,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     }
 
     prevDecoIdsRef.current = nextIds;
-  }, [decorations, isOwner]);
+  }, [decorations, isOwner, quality]);
 
   // 7. Show picked spot beacon
   useEffect(() => {
