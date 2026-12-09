@@ -1,11 +1,13 @@
 import {
   Camera,
+  Gauge,
   Home,
   Inbox,
   Lightbulb,
   Maximize2,
   Minimize2,
   MoonStar,
+  Music,
   Palette,
   Pause,
   Play,
@@ -13,6 +15,7 @@ import {
   Sparkles,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BACKDROP_OPTIONS } from '../shared/catalog';
@@ -59,6 +62,7 @@ import {
   playPlaceChime,
   setSoundEnabled,
 } from './lib/sound';
+import { detectDefaultQuality, type QualityPreset } from './scene/lightingStudio';
 import { TreeScene3D, type TreeSceneHandle } from './scene/TreeScene3D';
 
 /** Curated European heirloom showcase ornaments facing the living room camera (+X, +Z) */
@@ -348,10 +352,29 @@ export function App() {
 
   const sceneRef = useRef<TreeSceneHandle | null>(null);
   const [autoRotate, setAutoRotate] = useState(true);
+  const [quality, setQuality] = useState<QualityPreset>(() => detectDefaultQuality());
   const [roomLightsOn, setRoomLightsOn] = useState(true);
   const [treeLightsOn, setTreeLightsOn] = useState(true);
   const [soundOn, setSoundOn] = useState(() => isSoundEnabled());
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [musicAwaitingTap, setMusicAwaitingTap] = useState(
+    () => holidayOrchestra.getState().awaitingGesture,
+  );
+
+  const changeQuality = (next: QualityPreset) => {
+    setQuality(next);
+    try {
+      localStorage.setItem('benimagacim_quality', next);
+    } catch {
+      // ignore
+    }
+    const labels: Record<QualityPreset, { tr: string; en: string }> = {
+      performance: { tr: 'Performans modu (Akıcı 60 FPS)', en: 'Performance mode (Smooth 60 FPS)' },
+      balanced: { tr: 'Dengeli grafik modu aktif', en: 'Balanced graphics mode active' },
+      ultra: { tr: 'Çok Yüksek Kalite modu aktif', en: 'Ultra Quality mode active' },
+    };
+    showToast(lang === 'tr' ? labels[next].tr : labels[next].en);
+  };
 
   const canFullscreen =
     typeof document !== 'undefined' &&
@@ -674,6 +697,11 @@ export function App() {
 
   useEffect(() => {
     holidayOrchestra.armAutoplay();
+    const unsub = holidayOrchestra.subscribe(() => {
+      const st = holidayOrchestra.getState();
+      setMusicAwaitingTap(st.awaitingGesture && !st.isPlaying);
+    });
+    return unsub;
   }, []);
 
   const visibleDecorations = slug ? decorations : LANDING_PREVIEW_DECORATIONS;
@@ -693,6 +721,7 @@ export function App() {
           isOwner={Boolean(tree?.isOwner)}
           lang={lang}
           autoRotate={autoRotate}
+          quality={quality}
           roomLightsOn={roomLightsOn}
           treeLightsOn={treeLightsOn}
           placementCategory={placementCategory}
@@ -906,30 +935,109 @@ export function App() {
         </div>
       )}
 
+      {/* ONE-TAP AUTOPLAY AUDIO PROMPT (Shown only if mobile/web browser blocked autoplay before first gesture) */}
+      {musicAwaitingTap && !placementCategory && !showCreateModal && !showAddModal && (
+        <div className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-3 sm:bottom-6 sm:left-6 sm:right-auto sm:justify-start sm:px-0">
+          <button
+            type="button"
+            onClick={() => void holidayOrchestra.play()}
+            className="pointer-events-auto brass-btn flex animate-pulse items-center gap-2 rounded-full px-4 py-2 text-xs font-bold shadow-2xl"
+          >
+            <Music className="h-3.5 w-3.5" />
+            <span>
+              {lang === 'tr' ? 'Müziği Başlat • Yılbaşı Orkestrası' : 'Tap to Start Holiday Orchestra'}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* 3-WAY GRAPHICS QUALITY SELECTOR (Desktop Bottom-Right — always accessible!) */}
+      <div className="pointer-events-none fixed bottom-4 right-5 z-30 hidden sm:block">
+        <div
+          className="pine-pill pointer-events-auto grid grid-cols-3 gap-0.5 rounded-full p-1 text-[11px] font-semibold"
+          role="group"
+          aria-label={lang === 'tr' ? 'Grafik Kalitesi' : 'Graphics Quality'}
+        >
+          {(
+            [
+              { id: 'performance', tr: 'Performans', en: 'Performance', icon: Zap },
+              { id: 'balanced', tr: 'Dengeli', en: 'Balanced', icon: Gauge },
+              { id: 'ultra', tr: 'Çok Yüksek', en: 'Ultra', icon: Sparkles },
+            ] as const
+          ).map((q) => {
+            const Icon = q.icon;
+            const active = quality === q.id;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => changeQuality(q.id)}
+                className={`flex items-center justify-center gap-1 rounded-full px-2.5 py-1 transition ${
+                  active
+                    ? 'bg-[#e4c170] text-[#1c130b] shadow-sm'
+                    : 'text-[#faf4e8]/80 hover:text-[#faf4e8]'
+                }`}
+              >
+                <Icon className="h-3 w-3 shrink-0" />
+                <span>{lang === 'tr' ? q.tr : q.en}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* LANDING WELCOME HERO OVERLAY (Clearly explains site logic + prominent Create Tree CTA!) */}
       {!slug && !showCreateModal && (
         <main className="safe-bottom pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 pt-16 sm:p-7 sm:pt-22">
           {welcomeCollapsed ? (
-            <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setDraft({ ...DEFAULT_DRAFT, backdrop: activeBackdrop });
-                  setTreeFormError(null);
-                  setShowCreateModal(true);
-                }}
-                className="burgundy-btn flex items-center gap-2 rounded-2xl px-5 py-3 text-xs font-semibold tracking-wide transition sm:text-sm"
-              >
-                <IconNorthStar className="h-4 w-4 text-[#e7c77a]" />
-                <span>{t.createMyTree}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setWelcomeCollapsed(false)}
-                className="pine-pill rounded-2xl px-4 py-3 text-xs font-semibold transition hover:border-[#e6c576]"
-              >
-                {lang === 'tr' ? 'Nasıl Çalışır?' : 'How It Works'}
-              </button>
+            <div className="pointer-events-auto flex w-full flex-col justify-between gap-2 sm:flex-row sm:items-center">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDraft({ ...DEFAULT_DRAFT, backdrop: activeBackdrop });
+                    setTreeFormError(null);
+                    setShowCreateModal(true);
+                  }}
+                  className="burgundy-btn flex items-center gap-2 rounded-2xl px-5 py-3 text-xs font-semibold tracking-wide transition sm:text-sm"
+                >
+                  <IconNorthStar className="h-4 w-4 text-[#e7c77a]" />
+                  <span>{t.createMyTree}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWelcomeCollapsed(false)}
+                  className="pine-pill rounded-2xl px-4 py-3 text-xs font-semibold transition hover:border-[#e6c576]"
+                >
+                  {lang === 'tr' ? 'Nasıl Çalışır?' : 'How It Works'}
+                </button>
+              </div>
+              {/* Mobile 3-way Quality Bar when exploring the scene */}
+              <div className="pine-pill grid w-full max-w-sm grid-cols-3 gap-0.5 rounded-full p-1 text-[11px] font-bold sm:hidden">
+                {(
+                  [
+                    { id: 'performance', tr: 'Performans', en: 'Perf', icon: Zap },
+                    { id: 'balanced', tr: 'Dengeli', en: 'Balanced', icon: Gauge },
+                    { id: 'ultra', tr: 'Yüksek', en: 'Ultra', icon: Sparkles },
+                  ] as const
+                ).map((q) => {
+                  const Icon = q.icon;
+                  const active = quality === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => changeQuality(q.id)}
+                      className={`flex items-center justify-center gap-1 rounded-full py-1.5 transition ${
+                        active ? 'bg-[#e4c170] text-[#1c130b] shadow-sm' : 'text-[#faf4e8]/80'
+                      }`}
+                    >
+                      <Icon className="h-3 w-3 shrink-0" />
+                      <span>{lang === 'tr' ? q.tr : q.en}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="pointer-events-auto hearth-panel max-h-[82dvh] max-w-md overflow-y-auto rounded-[28px] p-5 sm:p-7">
@@ -1031,6 +1139,40 @@ export function App() {
                           style={{ background: opt.swatch }}
                         />
                         <span className="truncate">{lang === 'tr' ? opt.tr : opt.en}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3-Way Graphics Quality Selector (Mobile & Quick Access inside Welcome Card) */}
+              <div className="mt-3.5 border-t border-[#c8a252]/25 pt-3">
+                <div className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#e5c476]/85">
+                  {lang === 'tr' ? 'GRAFİK MODU (CİHAZINA GÖRE SEÇ)' : 'GRAPHICS MODE'}
+                </div>
+                <div className="grid grid-cols-3 gap-1 rounded-xl border border-[#c8a252]/25 bg-[#120d0a]/55 p-1">
+                  {(
+                    [
+                      { id: 'performance', tr: 'Performans', en: 'Perf', icon: Zap },
+                      { id: 'balanced', tr: 'Dengeli', en: 'Balanced', icon: Gauge },
+                      { id: 'ultra', tr: 'Yüksek', en: 'Ultra', icon: Sparkles },
+                    ] as const
+                  ).map((q) => {
+                    const Icon = q.icon;
+                    const active = quality === q.id;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => changeQuality(q.id)}
+                        className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-bold transition ${
+                          active
+                            ? 'bg-[#e4c170] text-[#1c130b] shadow-sm'
+                            : 'text-[#e6dac6]/80 hover:text-[#faf4e8]'
+                        }`}
+                      >
+                        <Icon className="h-3 w-3 shrink-0" />
+                        <span>{lang === 'tr' ? q.tr : q.en}</span>
                       </button>
                     );
                   })}
@@ -1210,6 +1352,33 @@ export function App() {
                   <span className="hidden sm:inline">{t.createOwnCta}</span>
                 </button>
               )}
+            </div>
+
+            {/* Mobile 3-Way Graphics Quality Bar (Performans | Dengeli | Yüksek) inside Tree View */}
+            <div className="pine-pill pointer-events-auto grid w-full max-w-[348px] grid-cols-3 gap-0.5 rounded-full p-1 text-[10.5px] font-bold sm:hidden">
+              {(
+                [
+                  { id: 'performance', tr: 'Performans', en: 'Perf', icon: Zap },
+                  { id: 'balanced', tr: 'Dengeli', en: 'Balanced', icon: Gauge },
+                  { id: 'ultra', tr: 'Yüksek', en: 'Ultra', icon: Sparkles },
+                ] as const
+              ).map((q) => {
+                const Icon = q.icon;
+                const active = quality === q.id;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => changeQuality(q.id)}
+                    className={`flex items-center justify-center gap-1 rounded-full py-1 transition ${
+                      active ? 'bg-[#e4c170] text-[#1c130b] shadow-sm' : 'text-[#faf4e8]/80'
+                    }`}
+                  >
+                    <Icon className="h-3 w-3 shrink-0" />
+                    <span>{lang === 'tr' ? q.tr : q.en}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="rounded-full bg-[#181310]/60 px-3.5 py-1 text-[11px] text-[#e6dac6]/85 backdrop-blur-xs">
