@@ -324,8 +324,11 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     captureSnapshot() {
       const composer = composerRef.current;
       const renderer = rendererRef.current;
-      if (!composer || !renderer) return null;
-      composer.render();
+      const scene = sceneRef.current;
+      const camera = cameraRef.current;
+      if (!renderer || !scene || !camera) return null;
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
       return renderer.domElement.toDataURL('image/png');
     },
   }));
@@ -342,25 +345,28 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
 
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
-    const isMobileViewport = width < 640;
+    const isTouchDevice =
+      typeof window !== 'undefined' &&
+      ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+    const isMobileViewport = width < 768 || (isTouchDevice && width < 1024);
 
-    const camera = new THREE.PerspectiveCamera(isMobileViewport ? 54 : 42, width / height, 0.1, 60);
+    const camera = new THREE.PerspectiveCamera(width < 640 ? 54 : 42, width / height, 0.1, 60);
     camera.position.copy(DEFAULT_CAM_POS);
-    if (isMobileViewport) {
+    if (width < 640) {
       camera.position.set(5.1, 3.0, 5.55);
     }
     cameraRef.current = camera;
 
     const renderer = new THREE.WebGLRenderer({
-      antialias: true,
+      antialias: !isMobileViewport,
       alpha: false,
-      preserveDrawingBuffer: true,
+      preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileViewport ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isMobileViewport ? 1.15 : 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobileViewport ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     // Blender 4.0+ default cinematic AgX filmic tone mapping (preserves rich candle/fire gold & crimson velvet)
     renderer.toneMapping = THREE.AgXToneMapping;
@@ -374,11 +380,15 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     scene.environment = envBundle.texture;
     scene.environmentIntensity = 0.62;
 
-    // Post-Processing Pipeline: RenderPass -> GTAO Ambient Occlusion (Desktop) -> Subtle Bloom -> OutputPass
-    const composer = new EffectComposer(renderer);
-    composer.addPass(new RenderPass(scene, camera));
-
+    // Post-Processing Pipeline:
+    // Desktop: RenderPass -> SafeGTAOPass -> UnrealBloomPass -> OutputPass
+    // Mobile: Direct single-pass hardware render (avoids 7-pass bloom mip-chain bandwidth stall -> silky 60 FPS!)
+    let composer: EffectComposer | null = null;
+    let bloomPass: UnrealBloomPass | null = null;
     if (!isMobileViewport) {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+
       const gtaoPass = new SafeGTAOPass(scene, camera, width, height);
       gtaoPass.output = GTAOPass.OUTPUT.Default;
       gtaoPass.updateGtaoMaterial({
@@ -391,11 +401,11 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       });
       gtaoPass.blendIntensity = 0.52;
       composer.addPass(gtaoPass);
-    }
 
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.3, 0.52, 0.88);
-    composer.addPass(bloomPass);
-    composer.addPass(new OutputPass());
+      bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.22, 0.46, 0.9);
+      composer.addPass(bloomPass);
+      composer.addPass(new OutputPass());
+    }
     composerRef.current = composer;
 
     // Gently constrained architectural camera so users easily decorate without clipping walls
@@ -578,7 +588,8 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
 
       // 1. Subtle, realistic woody branch brushing on mouse hover / touch drag (only disturbed boughs respond!)
       const nowMs = performance.now();
-      if (treeRaycastTargetRef.current && nowMs - lastFoliagePokeMs > 42) {
+      const pokeInterval = e.pointerType === 'touch' ? 68 : 42;
+      if (treeRaycastTargetRef.current && nowMs - lastFoliagePokeMs > pokeInterval) {
         const treeHits = raycaster.intersectObject(treeRaycastTargetRef.current);
         if (treeHits.length > 0) {
           const hp = treeHits[0].point;
@@ -586,7 +597,6 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
             const delta = new THREE.Vector3().subVectors(hp, lastTreeHitPoint);
             const dist = delta.length();
             if (dist > 0.035 && dist < 1.6) {
-              // Gentle tactile brush scaled by pointer speed (feels like fingertips grazing real fir needles)
               const strength = Math.min(0.72, 0.2 + dist * 1.45);
               delta.normalize().multiplyScalar(strength);
               delta.y -= 0.12 * Math.min(1, dist * 2.0);
@@ -604,7 +614,10 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
         }
       }
 
-      // 2. Ornament / Gift / Letter hover & tactile pendulum/wobble nudge
+      // Skip expensive recursive decoration hover raycast on touch devices during orbit drag (big mobile FPS boost!)
+      if (e.pointerType === 'touch') return;
+
+      // 2. Ornament / Gift / Letter hover & tactile pendulum/wobble nudge (desktop mouse)
       const hits = raycaster.intersectObjects(decorationsGroup.children, true);
       if (hits.length > 0) {
         const hitId = hits[0].object.userData.decorationId as string | undefined;
@@ -716,7 +729,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
-      composer.setSize(w, h);
+      composer?.setSize(w, h);
     };
     const resizeObs = new ResizeObserver(handleResize);
     resizeObs.observe(container);
@@ -741,9 +754,11 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       // Realistic dim, peaceful night lighting (soft optical bloom, never blown-out glare!)
       scene.environmentIntensity = 0.14 + roomLightFactor * 0.48 + darkDrama * 0.06;
       renderer.toneMappingExposure = 1.06 - (1 - roomLightFactor) * 0.05;
-      bloomPass.strength = 0.22 + darkDrama * 0.15;
-      bloomPass.threshold = 0.9 - darkDrama * 0.12;
-      bloomPass.radius = 0.46 + darkDrama * 0.14;
+      if (bloomPass) {
+        bloomPass.strength = 0.22 + darkDrama * 0.15;
+        bloomPass.threshold = 0.9 - darkDrama * 0.12;
+        bloomPass.radius = 0.46 + darkDrama * 0.14;
+      }
 
       if (
         autoRotateRef.current &&
@@ -860,7 +875,8 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
         (b.points.material as THREE.PointsMaterial).opacity = 1 - b.age / b.maxAge;
       }
 
-      composer.render();
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
     };
 
     animate();
@@ -875,7 +891,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       roomHandleRef.current?.dispose();
       envBundle.dispose();
       controls.dispose();
-      composer.dispose();
+      composer?.dispose();
       renderer.dispose();
     };
   }, []);
@@ -912,7 +928,8 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
         }
       });
     }
-    const built = buildRealisticChristmasTree(theme, physicsRef.current.foliage.uniforms);
+    const isMobileNow = window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
+    const built = buildRealisticChristmasTree(theme, physicsRef.current.foliage.uniforms, isMobileNow);
     group.add(built.group);
     treeRaycastTargetRef.current = built.raycastTarget;
   }, [theme]);
@@ -933,10 +950,11 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
     bulbDataRef.current = [];
 
     const lightDef = LIGHTS_OPTIONS.find((l) => l.id === lights) ?? LIGHTS_OPTIONS[0];
-    const bulbGeo = new THREE.SphereGeometry(0.028, 8, 8);
+    const isMobileNow = window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024);
+    const bulbGeo = new THREE.SphereGeometry(0.028, isMobileNow ? 6 : 8, isMobileNow ? 6 : 8);
     const glowTex = getGlowTexture();
 
-    const totalBulbs = 138;
+    const totalBulbs = isMobileNow ? 86 : 138;
     for (let i = 0; i < totalBulbs; i++) {
       const u = i / totalBulbs;
       const y = 0.92 + u * 4.35;
@@ -956,7 +974,7 @@ export const TreeScene3D = forwardRef<TreeSceneHandle, TreeScene3DProps>(functio
       group.add(bulb);
 
       let halo: THREE.Sprite | undefined;
-      if (i % 2 === 0) {
+      if (i % (isMobileNow ? 3 : 2) === 0) {
         halo = new THREE.Sprite(
           new THREE.SpriteMaterial({
             map: glowTex,

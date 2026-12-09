@@ -204,7 +204,9 @@ export interface StudioLightRig {
 }
 
 export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
-  RectAreaLightUniformsLib.init();
+  if (!isMobile) {
+    RectAreaLightUniformsLib.init();
+  }
   const group = new THREE.Group();
 
   // 1. Subtle natural interior bounce hemisphere light (warm ceiling -> earthy floor; turns deep midnight blue when room lights are off)
@@ -212,27 +214,27 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   const nightHemiSky = new THREE.Color('#223352');
   const dayHemiGround = new THREE.Color('#473425');
   const nightHemiGround = new THREE.Color('#140d08');
-  const hemi = new THREE.HemisphereLight('#f5e7d2', '#473425', 0.62);
+  const hemi = new THREE.HemisphereLight('#f5e7d2', '#473425', isMobile ? 0.82 : 0.62);
   group.add(hemi);
 
-  // 2. Window Area Light (RectAreaLight): authentic soft rectangular winter twilight sheen on oak parquet!
-  const windowArea = new THREE.RectAreaLight('#bad8ff', 2.8, 2.8, 4.5);
+  // 2. Window Area Light (Desktop uses RectAreaLight; Mobile skips costly LTC texture lookups & uses crisp fill)
+  const windowArea = new THREE.RectAreaLight('#bad8ff', isMobile ? 0 : 2.8, 2.8, 4.5);
   windowArea.position.set(-3.05, 3.35, 1.5);
   windowArea.lookAt(0.8, 1.5, 0.6);
-  group.add(windowArea);
+  if (!isMobile) group.add(windowArea);
 
-  // 3. Fireplace Hearth Area Light (RectAreaLight): authentic warm glowing amber reflections on parquet & ribbons!
-  const fireAreaLight = new THREE.RectAreaLight('#ff8f32', 4.4, 1.5, 1.35);
+  // 3. Fireplace Hearth Area Light (Desktop RectAreaLight; Mobile uses existing hearth PointLight for 2x GPU speed)
+  const fireAreaLight = new THREE.RectAreaLight('#ff8f32', isMobile ? 0 : 4.4, 1.5, 1.35);
   fireAreaLight.position.set(2.45, 0.85, -2.72);
   fireAreaLight.lookAt(0.6, 0.7, 1.2);
-  group.add(fireAreaLight);
+  if (!isMobile) group.add(fireAreaLight);
 
   // 4. Crisp Window Moonlight Key Shadow Caster (tightened frustum = 2x sharper shadows!)
-  const windowKey = new THREE.DirectionalLight('#c4dcff', 1.35);
+  const windowKey = new THREE.DirectionalLight('#c4dcff', isMobile ? 1.55 : 1.35);
   windowKey.position.set(-4.8, 5.1, 2.4);
   windowKey.target.position.set(0.4, 1.3, 0.1);
   windowKey.castShadow = true;
-  const shadowRes = isMobile ? 1024 : 2048;
+  const shadowRes = isMobile ? 512 : 2048;
   windowKey.shadow.mapSize.set(shadowRes, shadowRes);
   windowKey.shadow.camera.near = 1.2;
   windowKey.shadow.camera.far = 15.5;
@@ -240,23 +242,25 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   windowKey.shadow.camera.right = 4.2;
   windowKey.shadow.camera.top = 5.4;
   windowKey.shadow.camera.bottom = -1.6;
-  windowKey.shadow.bias = -0.00025;
-  windowKey.shadow.normalBias = 0.026;
-  windowKey.shadow.radius = 3.2;
+  windowKey.shadow.bias = -0.0003;
+  windowKey.shadow.normalBias = 0.028;
+  windowKey.shadow.radius = isMobile ? 2.0 : 3.2;
   group.add(windowKey, windowKey.target);
 
-  // 5. Warm Salon Chandelier SpotLight (soft overhead sculptural key with generous penumbra — switches off in dark mode!)
+  // 5. Warm Salon Chandelier SpotLight (Mobile disables second shadow map for massive frame-time savings!)
   const salonSpot = new THREE.SpotLight('#ffe4bc', 18.0, 15, Math.PI / 3.1, 0.78, 1.5);
   salonSpot.position.set(3.2, 6.2, 3.6);
   salonSpot.target.position.set(0.2, 1.6, -0.1);
-  salonSpot.castShadow = true;
-  salonSpot.shadow.mapSize.set(isMobile ? 512 : 1024, isMobile ? 512 : 1024);
-  salonSpot.shadow.bias = -0.0003;
-  salonSpot.shadow.normalBias = 0.022;
-  salonSpot.shadow.radius = 3.5;
+  salonSpot.castShadow = !isMobile;
+  if (!isMobile) {
+    salonSpot.shadow.mapSize.set(1024, 1024);
+    salonSpot.shadow.bias = -0.0003;
+    salonSpot.shadow.normalBias = 0.022;
+    salonSpot.shadow.radius = 3.5;
+  }
   group.add(salonSpot, salonSpot.target);
 
-  // 6. Multi-Layer Evergreen Fairy-Light Illumination (realistic soft warm dim glow in night mode — no blown-out glare!)
+  // 6. Multi-Layer Evergreen Fairy-Light Illumination (Desktop: 4 lights; Mobile: 2 fast lights)
   const treeInnerLower = new THREE.PointLight('#ffc870', 1.75, 5.8, 1.85);
   treeInnerLower.position.set(0.72, 1.72, 0.72);
   const treeInnerMid = new THREE.PointLight('#ffd896', 1.45, 5.4, 1.85);
@@ -265,7 +269,10 @@ export function createStudioLightingRig(isMobile: boolean): StudioLightRig {
   treeInnerSide.position.set(0.9, 2.8, -0.52);
   const treeFloorAura = new THREE.PointLight('#ffd082', 0.6, 6.8, 1.8);
   treeFloorAura.position.set(0.28, 1.0, 1.3);
-  group.add(treeInnerLower, treeInnerMid, treeInnerSide, treeFloorAura);
+  group.add(treeInnerLower, treeInnerMid);
+  if (!isMobile) {
+    group.add(treeInnerSide, treeFloorAura);
+  }
 
   const tmpColorA = new THREE.Color();
   const tmpColorB = new THREE.Color();

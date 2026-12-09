@@ -484,12 +484,19 @@ export function buildDetailedWinterCityscape(
     street.add(mound);
   }
 
-  // Two Glowing Vintage Streetlamps with Real Warm Outdoor Lighting + Cool Winter Moon Fill
+  // Two Glowing Vintage Streetlamps (Mobile uses 1 real PointLight + bright halos/cones to keep fragment lights fast!)
+  const isMobileStreet =
+    typeof window !== 'undefined' &&
+    (window.innerWidth < 768 || ('ontouchstart' in window && window.innerWidth < 1024));
   const lamp1 = createVintageStreetlamp(3.05, culture === 'asian' ? '#ff9f66' : '#ffe091', true);
   lamp1.position.set(wallX - 2.05, baseY + 0.12, winCenterZ + 1.05);
-  const lamp2 = createVintageStreetlamp(2.9, culture === 'asian' ? '#ff9f66' : '#ffe091', true);
+  const lamp2 = createVintageStreetlamp(
+    2.9,
+    culture === 'asian' ? '#ff9f66' : '#ffe091',
+    !isMobileStreet,
+  );
   lamp2.position.set(wallX - 4.15, baseY + 0.12, winCenterZ - 1.85);
-  const outdoorMoonFill = new THREE.PointLight('#9ec4f8', 3.4, 18, 1.4);
+  const outdoorMoonFill = new THREE.PointLight('#9ec4f8', isMobileStreet ? 4.2 : 3.4, 18, 1.4);
   outdoorMoonFill.position.set(wallX - 4.5, 6.4, winCenterZ);
   street.add(lamp1, lamp2, outdoorMoonFill);
 
@@ -1087,8 +1094,8 @@ export function buildDetailedWinterCityscape(
   const streetLife = buildWinterStreetLife(wallX, baseY, winCenterZ);
   street.add(streetLife.group);
 
-  // 4. GPU-ANIMATED 6-POINTED CRYSTALLINE FALLING SNOWFLAKES (Multi-depth layers!)
-  const snowCount = 460;
+  // 4. GPU-ANIMATED 6-POINTED CRYSTALLINE FALLING SNOWFLAKES (Multi-depth layers, mobile-tuned count!)
+  const snowCount = isMobileStreet ? 185 : 460;
   const positions = new Float32Array(snowCount * 3);
   const speeds = new Float32Array(snowCount);
   const sizes = new Float32Array(snowCount);

@@ -305,6 +305,7 @@ function createCrossedFrondGeometry(): THREE.BufferGeometry {
 export function buildRealisticChristmasTree(
   theme: TreeTheme,
   pokeUniforms?: FoliagePokeUniforms,
+  isMobile = false,
 ): {
   group: THREE.Group;
   raycastTarget: THREE.Mesh;
@@ -399,12 +400,13 @@ export function buildRealisticChristmasTree(
   const frondInstances: InstanceData[] = [];
   const limbInstances: InstanceData[] = [];
 
-  const layers = 21;
+  const layers = isMobile ? 15 : 21;
+  const mobileScaleBoost = isMobile ? 1.18 : 1.0;
   for (let layer = 0; layer < layers; layer++) {
     const u = layer / (layers - 1); // 0 bottom .. 1 spire
     const y = 0.72 + u * 4.62;
     const tierRadius = (1 - u) * 1.98 + 0.16;
-    const count = Math.max(5, Math.round(28 - u * 21));
+    const count = Math.max(4, Math.round((isMobile ? 18 : 28) - u * (isMobile ? 13 : 21)));
     const spiralOffset = layer * 2.39996;
 
     for (let i = 0; i < count; i++) {
@@ -423,12 +425,16 @@ export function buildRealisticChristmasTree(
       frondInstances.push({
         pos: new THREE.Vector3(px, py, pz),
         rot: new THREE.Euler(pitch, yaw, (rand() - 0.5) * 0.35, 'YXZ'),
-        scale: new THREE.Vector3(0.76 + (1 - u) * 0.52, 0.72 + (1 - u) * 0.42, len),
+        scale: new THREE.Vector3(
+          (0.76 + (1 - u) * 0.52) * mobileScaleBoost,
+          (0.72 + (1 - u) * 0.42) * mobileScaleBoost,
+          len,
+        ),
         shade: 0.8 + rand() * 0.34,
       });
 
-      // Outer feathery tip spray for lush irregular botanical silhouette
-      if (layer < layers - 3 && i % 2 === 0) {
+      // Outer feathery tip spray for lush irregular botanical silhouette (skipped on mobile to halve alpha-test overdraw)
+      if (!isMobile && layer < layers - 3 && i % 2 === 0) {
         const midR = len * 0.48;
         frondInstances.push({
           pos: new THREE.Vector3(
@@ -466,7 +472,7 @@ export function buildRealisticChristmasTree(
   }
 
   const instFronds = new THREE.InstancedMesh(frondGeo, frondMat, frondInstances.length);
-  instFronds.castShadow = true;
+  instFronds.castShadow = !isMobile;
   instFronds.receiveShadow = true;
 
   const dummy = new THREE.Object3D();
