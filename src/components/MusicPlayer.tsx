@@ -64,7 +64,8 @@ export function MusicPlayer({ lang }: MusicPlayerProps) {
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="flex max-w-[66px] items-center gap-1 px-0.5 text-left sm:max-w-[180px] sm:gap-1.5 sm:px-1"
+          className="flex items-center gap-1 px-0.5 text-left sm:max-w-[180px] sm:gap-1.5 sm:px-1"
+          title={title}
         >
           {state.isPlaying && !state.isLoading ? (
             <span className="flex h-3 items-end gap-[2px]">
@@ -75,7 +76,7 @@ export function MusicPlayer({ lang }: MusicPlayerProps) {
           ) : (
             <Music className="h-3.5 w-3.5 shrink-0 text-[#e4c170]" />
           )}
-          <span className="truncate font-medium text-[#faf4e8]">
+          <span className="hidden truncate font-medium text-[#faf4e8] sm:inline">
             {state.isLoading
               ? lang === 'tr'
                 ? 'Yükleniyor'

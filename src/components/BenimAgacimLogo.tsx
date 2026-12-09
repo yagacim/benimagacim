@@ -45,14 +45,14 @@ interface BenimAgacimLogoProps {
 
 export function BenimAgacimLogo({ compact = false, darkText = false }: BenimAgacimLogoProps) {
   return (
-    <span className="inline-flex items-center gap-2">
+    <span className="inline-flex items-center gap-1.5 sm:gap-2">
       <BenimAgacimMark
-        className={`h-[26px] w-[26px] shrink-0 sm:h-7 sm:w-7 ${
+        className={`h-[22px] w-[22px] shrink-0 sm:h-7 sm:w-7 ${
           darkText ? 'text-[#183d2c]' : 'text-[#faf4e8]'
         }`}
       />
       {!compact && (
-        <span className="font-sans inline-flex items-baseline text-[15px] leading-none tracking-[-0.025em] sm:text-[16px]">
+        <span className="font-sans inline-flex items-baseline text-[13.5px] leading-none tracking-[-0.025em] sm:text-[16px]">
           <span className={darkText ? 'font-medium text-[#2b211a]' : 'font-medium text-[#faf4e8]'}>
             Benim
           </span>
